@@ -3,7 +3,7 @@
 //! 編輯（改名、整頁換內容）、移到別的上層、刪除（連子頁，30 天內空間管理員可以在網頁還原）。
 //! 資料夾（Hayaku 1.4 起取代檔案庫，舊的檔案庫自動變成同名資料夾）列出子資料夾、文件、白板與檔案：
 //! 點兩下檔案直接看內容，〔下載〕拿下載連結（1 小時有效）用瀏覽器開；可以在資料夾裡新增文件、子資料夾。
-//! 搜尋也會找到檔名符合的檔案，點了打開所在的資料夾和預覽。上傳、打包 zip 下載請到網頁。
+//! 搜尋也會找到檔名符合的檔案，點了打開所在的資料夾和預覽。刪除檔案、打包 zip 下載請到網頁。
 //! 第一次切到這頁才讀；頁面樹、頁面內容快取到按重新整理或換空間。
 //! 跟上 Hayaku 1.5.4（C# 版沒有）：〔上移〕〔下移〕在同一個上層裡跟前一頁、後一頁換位置（move_space_page 的 afterId），
 //! 跟刪除一樣先確認（會改公司的正式文件）。拖拉排序沒有做。
@@ -13,6 +13,8 @@
 //! 下拉選單是「我的空間」與「與我分享」（list_spaces 的 sharedWithMe，別人分享給我的頁與檔案，一樣用 me 讀），
 //! 團隊空間的下拉選單不再列 me。兩個模式共用頁面樹與內容的快取，各自記得選了哪個空間、哪一頁。
 //! 搜尋框打字時在本機篩頁名（不送請求），按 Enter 才搜內文與檔名。分享設定只能在網頁改。
+//! 跟上 Hayaku 1.6.1：〔⬆ 上傳檔案〕放進資料夾，或插進文件頁（可選插在哪個標題底下，預設最後面）；
+//! 從搜尋結果（Enter 搜內文）打開的頁把關鍵字標黃底、捲到那裡，上方「第 n／m 筆」切換。
 //!
 //! 契約（不可改簽章）：`init` 在第一次切到這頁時呼叫一次（綁定 callback）；
 //! `activate` 每次切到這頁時呼叫（對應 C# `IWorkPage.ActivateAsync(arg)`）。
@@ -21,8 +23,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
-use hb_api::{KnowledgeHit, SharedItem, SpaceFile, SpaceInfo, SpaceNode, SpacePageContent};
-use hb_ui_common::file_preview;
+use hb_api::{KnowledgeHit, SharedItem, SpaceFile, SpaceInfo, SpaceNode, SpacePageContent, UploadTarget};
+use hb_ui_common::{file_preview, upload};
 use hb_ui_common::inputs::{self, ActionError, StatusMessage};
 use slint::ComponentHandle;
 
@@ -91,6 +93,15 @@ struct State {
     move_choices: Vec<Option<String>>,
     move_current: Option<String>,
     confirm: Option<Box<dyn FnOnce()>>,
+    /// 左邊的結果是 Enter 搜內文的（關鍵字）；打字篩頁名時是 None
+    searched: Option<String>,
+    /// 從搜尋結果點的頁：（頁 id、關鍵字），那頁顯示時標出來
+    find_query: Option<(String, String)>,
+    /// 目前頁上標出來的關鍵字位置（UTF-8 位元組範圍）與第幾筆
+    find_ranges: Vec<(usize, usize)>,
+    find_index: usize,
+    /// 文件頁裡的標題（上傳時選插在哪個標題底下）
+    headings: Vec<String>,
 }
 
 impl State {
@@ -237,6 +248,7 @@ pub fn init(ctx: &WorkCtx) {
             let mut st = page.st.borrow_mut();
             let id = st.tree_ids.get(i as usize).cloned();
             st.tree_selected = id.clone();
+            st.find_query = None;
             st.node(id.as_deref())
         };
         if let Some(node) = node {
@@ -311,6 +323,12 @@ pub fn init(ctx: &WorkCtx) {
         if let Some(action) = action {
             action();
         }
+    });
+    bind!(g.on_upload, page, || spawn(async move { page.upload().await }));
+    bind!(g.on_find_step, page, |next| page.find_step(next));
+    bind!(g.on_find_clear, page, || {
+        page.st.borrow_mut().find_ranges.clear();
+        page.apply_find(false);
     });
     bind!(g.on_confirm_cancel, page, || {
         page.st.borrow_mut().confirm = None;
@@ -677,7 +695,11 @@ impl Page {
         } else {
             format!("頁名含「{q}」的有 {} 個（Enter 搜內文，Esc 回到頁面樹）", hits.len())
         };
-        self.st.borrow_mut().hits = hits;
+        {
+            let mut st = self.st.borrow_mut();
+            st.hits = hits;
+            st.searched = None;
+        }
         self.with(|g| {
             g.set_show_hits(true);
             g.set_hits(model(rows));
@@ -735,7 +757,11 @@ impl Page {
                         + &if files > 0 { format!("、{files} 個檔案") } else { String::new() }
                         + "（Esc 回到頁面樹）"
                 };
-                self.st.borrow_mut().hits = hits;
+                {
+                    let mut st = self.st.borrow_mut();
+                    st.hits = hits;
+                    st.searched = Some(q.clone());
+                }
                 self.with(|g| g.set_hits(model(rows)));
                 self.left(&message);
             }
@@ -754,6 +780,11 @@ impl Page {
     async fn open_hit(self: Rc<Self>, hit: KnowledgeHit) {
         let Some(space) = hit.space.clone().or_else(|| self.st.borrow().space_api()) else { return };
         let id = hit.folder_id.clone().unwrap_or_else(|| hit.id.clone());
+        // 跟上 Hayaku 1.6.1：搜內文找到的頁，打開後把關鍵字標出來
+        {
+            let mut st = self.st.borrow_mut();
+            st.find_query = if hit.is_file() { None } else { st.searched.clone().map(|q| (hit.id.clone(), q)) };
+        }
         let node = self.st.borrow().node(Some(&id)).unwrap_or_else(|| {
             if hit.is_file() {
                 new_node(&id, "資料夾", None, Some("FOLDER"), None)
@@ -863,12 +894,28 @@ impl Page {
             content = occurrences_markdown(&page.occurrences);
         }
         let has_content = !content.is_empty();
+        // 搜尋標示（跟上 Hayaku 1.6.1）：從搜尋結果打開的才標；換頁一律清掉
+        let headings = page_headings(&page.markdown);
+        let find = {
+            let mut st = self.st.borrow_mut();
+            let query = st.find_query.take().filter(|(id, _)| node.as_ref().is_some_and(|n| &n.id == id));
+            st.find_ranges = query.as_ref().map(|(_, q)| find_ranges(&content, q)).unwrap_or_default();
+            st.find_index = 0;
+            st.headings = headings.clone();
+            query.map(|(_, q)| q)
+        };
+        let mut heading_items = vec!["插在最後面".to_owned()];
+        heading_items.extend(headings.iter().map(|h| format!("插在「{h}」底下")));
         self.with(|g| {
             g.set_title(page.title.as_str().into());
             g.set_content(content.into());
             g.set_content_visible(has_content);
             g.set_meeting_key(meeting.clone().unwrap_or_default().into());
+            g.set_find_text(find.unwrap_or_default().into());
+            g.set_upload_headings(strings(heading_items));
+            g.set_upload_heading_index(0);
         });
+        self.apply_find(true);
         self.right("這頁還沒有內容", !has_content);
         if meeting_page {
             self.with(|g| g.set_actions_visible(false));
@@ -879,6 +926,44 @@ impl Page {
             meta += &format!("{}專案已封存，只能看", if meta.is_empty() { "" } else { "・" });
         }
         self.with(|g| g.set_meta(meta.into()));
+    }
+
+    /// 把目前這筆關鍵字標出來（沒有就清掉標示）；later：等頁面排好版再標，才捲得到正確位置。
+    fn apply_find(&self, later: bool) {
+        let (count, index, range) = {
+            let st = self.st.borrow();
+            (st.find_ranges.len(), st.find_index, st.find_ranges.get(st.find_index).copied())
+        };
+        self.with(|g| {
+            g.set_find_count(count as i32);
+            g.set_find_index(index as i32);
+            let (start, end) = range.map_or((-1, -1), |(a, b)| (a as i32, b as i32));
+            g.set_find_start(start);
+            g.set_find_end(end);
+            if !later || range.is_none() {
+                g.set_find_token(g.get_find_token().wrapping_add(1));
+            }
+        });
+        if later && range.is_some() {
+            slint::Timer::single_shot(std::time::Duration::from_millis(80), || {
+                if let Some(page) = PAGE.with(|p| p.borrow().clone()) {
+                    page.with(|g| g.set_find_token(g.get_find_token().wrapping_add(1)));
+                }
+            });
+        }
+    }
+
+    /// 〔‹〕〔›〕：上一筆、下一筆（繞回來）。
+    fn find_step(&self, next: bool) {
+        {
+            let mut st = self.st.borrow_mut();
+            let n = st.find_ranges.len();
+            if n == 0 {
+                return;
+            }
+            st.find_index = if next { (st.find_index + 1) % n } else { (st.find_index + n - 1) % n };
+        }
+        self.apply_find(false);
     }
 
     /// 一場會議（MEETING_OCCURRENCE）：沒有自己的內文，紀錄、白板在樹上它的底下；〔打開會議〕到會議頁。
@@ -1082,6 +1167,76 @@ impl Page {
             match link.borrow_mut().take() {
                 None => self.show(Some(StatusMessage::error("拿不到下載連結，請到網頁下載"))),
                 Some(link) => hb_win::open(&link),
+            }
+        }
+    }
+
+    /// 〔⬆ 上傳檔案〕（跟上 Hayaku 1.6.1）：資料夾放進資料夾，文件頁插進內文（選的標題底下，預設最後面）。
+    /// 傳完重讀資料夾或這頁；同名時問要不要換成新版本。
+    async fn upload(self: Rc<Self>) {
+        if self.with(|g| g.get_uploading()).unwrap_or(true) {
+            return;
+        }
+        let index = self.with(|g| g.get_upload_heading_index()).unwrap_or(0);
+        let (node, space, heading) = {
+            let st = self.st.borrow();
+            let (Some(node), Some(space)) = (st.node.clone(), st.space_api()) else { return };
+            let heading = if index > 0 { st.headings.get(index as usize - 1).cloned() } else { None };
+            (node, space, heading)
+        };
+        let folder = node.is_folder();
+        let target = if folder {
+            UploadTarget::Folder { space, folder_id: node.id.clone() }
+        } else {
+            UploadTarget::Page { space, page_id: node.id.clone(), heading }
+        };
+        let picked = {
+            let w = self.ctx.window();
+            let title = if folder { "上傳到這個資料夾" } else { "插進這頁的檔案" };
+            upload::pick(w.as_ref().map(|w| w.window()), title)
+        };
+        let file = match picked {
+            Ok(Some(f)) => f,
+            Ok(None) => return,
+            Err(e) => {
+                self.show(Some(StatusMessage::error(e)));
+                return;
+            }
+        };
+        let name = file.name.clone();
+        self.with(|g| g.set_uploading(true));
+        self.show(Some(StatusMessage::ok(format!("上傳「{name}」中…"))));
+        let api = self.ctx.engine.api();
+        let ctx = self.ctx.clone();
+        let result = upload::upload(&api, &target, file, |n| {
+            let w = ctx.window();
+            upload::confirm_replace(w.as_ref().map(|w| w.window()), n)
+        })
+        .await;
+        self.with(|g| g.set_uploading(false));
+        match result {
+            Ok(None) => self.show(Some(StatusMessage::ok(format!("沒有上傳，保留原本的「{name}」")))),
+            Ok(Some(r)) => {
+                self.show(Some(StatusMessage::ok(format!(
+                    "已上傳「{}」{}",
+                    r.name,
+                    if folder { "" } else { "，插進這頁了" }
+                ))));
+                let same = self.st.borrow().node.as_ref().is_some_and(|n| n.id == node.id);
+                if !folder {
+                    self.st.borrow_mut().pages.remove(&node.id);
+                }
+                if same {
+                    if folder {
+                        self.clone().load_files().await;
+                    } else {
+                        self.clone().open(node, None).await;
+                    }
+                }
+            }
+            Err(e) => {
+                log::error!("上傳「{name}」失敗: {e}");
+                self.show(Some(StatusMessage::error(e)));
             }
         }
     }
@@ -1691,6 +1846,77 @@ pub(crate) fn delete_text(node: &SpaceNode, children: usize, files: Option<i32>,
     text
 }
 
+/// 文件頁裡的 Markdown 標題（# 開頭；程式碼區塊裡的不算），去掉重複（上傳時選插在哪個標題底下）。
+pub(crate) fn page_headings(md: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut fence = false;
+    for line in md.lines() {
+        let t = line.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fence = !fence;
+            continue;
+        }
+        let hashes = t.chars().take_while(|c| *c == '#').count();
+        if fence || !(1..=6).contains(&hashes) {
+            continue;
+        }
+        let rest = &t[hashes..];
+        if !rest.starts_with([' ', '\t']) {
+            continue;
+        }
+        let text = rest.trim().trim_end_matches('#').trim();
+        if !text.is_empty() && text.chars().count() <= 200 && !out.iter().any(|h| h == text) {
+            out.push(text.to_owned());
+        }
+    }
+    out
+}
+
+/// 不分大小寫比對用（一個字對一個字，位元組位置照原文）。
+fn fold(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
+
+/// 關鍵字在內文裡的每個位置（UTF-8 位元組範圍，不重疊）。
+fn ranges_of(text: &str, q: &str) -> Vec<(usize, usize)> {
+    let t: Vec<(usize, char)> = text.char_indices().map(|(i, c)| (i, fold(c))).collect();
+    let p: Vec<char> = q.chars().map(fold).collect();
+    let mut out = Vec::new();
+    if p.is_empty() {
+        return out;
+    }
+    let mut i = 0;
+    while i + p.len() <= t.len() {
+        if t[i..i + p.len()].iter().zip(&p).all(|((_, a), b)| a == b) {
+            let (last, _) = t[i + p.len() - 1];
+            let end = last + text[last..].chars().next().map_or(0, char::len_utf8);
+            out.push((t[i].0, end));
+            i += p.len();
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// 搜尋標示（跟上 Hayaku 1.6.1）：關鍵字在內文的位置，不分大小寫；整串找不到時改找空白分開的各個詞。
+pub(crate) fn find_ranges(text: &str, q: &str) -> Vec<(usize, usize)> {
+    let q = q.trim();
+    let whole = ranges_of(text, q);
+    if !whole.is_empty() || !q.contains(char::is_whitespace) {
+        return whole;
+    }
+    let mut all: Vec<(usize, usize)> = q.split_whitespace().flat_map(|w| ranges_of(text, w)).collect();
+    all.sort_unstable();
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for r in all {
+        if out.last().is_none_or(|l| r.0 >= l.1) {
+            out.push(r);
+        }
+    }
+    out
+}
+
 fn file_icon(f: &SpaceFile) -> &'static str {
     if f.is_folder {
         return "📁 ";
@@ -1746,6 +1972,25 @@ pub(crate) fn file_meta(f: &SpaceFile) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn find_ranges_不分大小寫與中文() {
+        let text = "Hello hello 你好，HELLO";
+        assert_eq!(super::find_ranges(text, "hello"), vec![(0, 5), (6, 11), (21, 26)]);
+        assert_eq!(super::find_ranges(text, "你好"), vec![(12, 18)]);
+        assert_eq!(&text[12..18], "你好");
+        assert!(super::find_ranges(text, "  ").is_empty());
+        assert!(super::find_ranges(text, "沒有").is_empty());
+        // 整串找不到時找各個詞
+        assert_eq!(super::find_ranges(text, "不在 你好"), vec![(12, 18)]);
+        assert_eq!(super::find_ranges("aaaa", "aa"), vec![(0, 2), (2, 4)]);
+    }
+
+    #[test]
+    fn page_headings_略過程式碼區塊() {
+        let md = "# 規格\n內文\n## 附件 ##\n```\n# 不是標題\n```\n#沒空白\n### 規格\n####### 太多";
+        assert_eq!(super::page_headings(md), vec!["規格".to_owned(), "附件".to_owned()]);
+    }
+
     use super::*;
     use chrono::TimeZone;
 

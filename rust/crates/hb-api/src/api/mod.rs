@@ -12,8 +12,11 @@ mod stats;
 mod task_extras;
 mod templates;
 mod testing;
+mod uploads;
 mod views;
 mod work;
+
+pub use uploads::{UPLOAD_EXTENSIONS, UPLOAD_MAX_BYTES, check_upload, is_name_taken};
 
 use chrono::NaiveDate;
 use serde_json::{Value, json};

@@ -85,6 +85,32 @@ impl McpTransport for McpClient {
         let fut = McpClient::call_tool_raw(self, name, arguments);
         Box::pin(async move { fut.await.map_err(to_mcp_error) })
     }
+
+    /// 上傳檔案第 2 步（跟上 Hayaku 1.6.1）：PUT 到一次性網址，不帶登入（網址本身就是憑證）。
+    fn put_bytes<'a>(
+        &'a self,
+        url: &'a str,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    ) -> BoxFuture<'a, Result<(), McpError>> {
+        let inner = self.inner.clone();
+        let url = url.to_owned();
+        let fut = rt::bg(async move {
+            let mut request = inner.http.put(&url).body(body);
+            for (name, value) in &headers {
+                request = request.header(name.as_str(), value.as_str());
+            }
+            let response = request.send().await.map_err(|e| McpError(format!("上傳失敗：{e}")))?;
+            let status = response.status();
+            if status.is_success() {
+                return Ok(());
+            }
+            let text = response.text().await.unwrap_or_default();
+            let text: String = text.trim().chars().take(300).collect();
+            Err(McpError(format!("上傳失敗（HTTP {}）{}", status.as_u16(), if text.is_empty() { String::new() } else { format!("：{text}") })))
+        });
+        Box::pin(fut)
+    }
 }
 
 fn tool_params(name: &str, arguments: Value) -> Value {

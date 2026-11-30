@@ -36,6 +36,7 @@ pub mod quick_create;
 pub mod reject_review;
 pub mod task_picker;
 pub mod test_action;
+pub mod upload;
 
 pub use day_timeline::{DayTimelineData, DayTimelineParts};
 pub use markdown_table::MarkdownTable;

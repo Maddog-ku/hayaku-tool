@@ -499,6 +499,8 @@ export global TasksPageData {
     in-out property <bool> d-attach-expanded;
     in property <[TkLine]> d-attach;
     in property <bool> d-attach-web;
+    /// 上傳附件中（跟上 Hayaku 1.6.1）
+    in-out property <bool> d-attach-uploading;
     in property <bool> d-docs-visible;
     in property <string> d-docs-header: "文件";
     in-out property <bool> d-docs-expanded;
@@ -566,6 +568,7 @@ export global TasksPageData {
     callback d-attach-toggled(bool);
     callback d-attach-open(int);
     callback d-attach-web-open();
+    callback d-attach-upload();
     callback d-docs-toggled(bool);
     /// 打開文件寫入：mode 1 補一段、2 改一段、3 新增文件；index 是第幾份（新增文件給 -1）
     callback d-doc-edit-open(int, int);

@@ -1287,11 +1287,20 @@ export component DetailView {
                             horizontal-stretch: 1;
                         }
                     }
-                    if TasksPageData.d-attach-web: HorizontalLayout {
+                    // 跟上 Hayaku 1.6.1：可以直接上傳（5 MB 內）；下載原檔、刪除到網頁
+                    HorizontalLayout {
                         padding-top: 4px;
+                        spacing: 12px;
                         alignment: start;
                         LinkButton {
-                            text: "上傳、下載到網頁 ↗";
+                            text: TasksPageData.d-attach-uploading ? "上傳中…" : "⬆ 上傳附件";
+                            enabled: !TasksPageData.d-attach-uploading;
+                            clicked => {
+                                TasksPageData.d-attach-upload();
+                            }
+                        }
+                        if TasksPageData.d-attach-web: LinkButton {
+                            text: "下載、刪除到網頁 ↗";
                             clicked => {
                                 TasksPageData.d-attach-web-open();
                             }

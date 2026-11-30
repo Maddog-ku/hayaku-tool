@@ -25,4 +25,16 @@ pub trait McpTransport: Send + Sync {
         name: &'a str,
         arguments: serde_json::Value,
     ) -> BoxFuture<'a, Result<serde_json::Value, McpError>>;
+
+    /// 把檔案 PUT 到 create_upload 給的一次性網址（跟上 Hayaku 1.6.1；網址本身就是憑證，不帶登入）。
+    /// 2xx 才算成功。預設不支援（測試用的假 transport 不必實作）。
+    fn put_bytes<'a>(
+        &'a self,
+        url: &'a str,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    ) -> BoxFuture<'a, Result<(), McpError>> {
+        let _ = (url, headers, body);
+        Box::pin(async { Err(McpError("這個連線不能上傳檔案".to_owned())) })
+    }
 }

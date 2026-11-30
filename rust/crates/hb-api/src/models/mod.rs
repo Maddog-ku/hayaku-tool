@@ -10,6 +10,7 @@ mod stats;
 mod task_extras;
 mod templates;
 mod testing;
+mod uploads;
 mod views;
 mod work;
 
@@ -23,6 +24,7 @@ pub use stats::*;
 pub use task_extras::*;
 pub use templates::*;
 pub use testing::*;
+pub use uploads::*;
 pub use views::*;
 pub use work::*;
 

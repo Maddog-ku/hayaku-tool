@@ -69,6 +69,17 @@ export global SpacesPageData {
     in-out property <bool> confirm-open;
     in-out property <string> confirm-title;
     in-out property <string> confirm-text;
+    // 上傳檔案（跟上 Hayaku 1.6.1）：資料夾放進資料夾、文件頁插進內文（upload-headings 第一項是「最後面」，其他是頁裡的標題）
+    in-out property <bool> uploading;
+    in-out property <[string]> upload-headings;
+    in-out property <int> upload-heading-index;
+    // 從搜尋結果打開的頁（跟上 Hayaku 1.6.1）：關鍵字標黃底、第 n／m 筆；find-count 0 不顯示
+    in-out property <string> find-text;
+    in-out property <int> find-count;
+    in-out property <int> find-index;
+    in-out property <int> find-start: -1;
+    in-out property <int> find-end: -1;
+    in-out property <int> find-token;
 
     callback space-selected(int);
     callback search-accepted();
@@ -99,6 +110,10 @@ export global SpacesPageData {
     callback move-cancel();
     callback confirm-ok();
     callback confirm-cancel();
+    callback upload();
+    /// true 下一筆、false 上一筆
+    callback find-step(bool);
+    callback find-clear();
     callback md-table(int) -> string;
     callback md-insert(string, int, int, string) -> string;
     callback md-cursor(string, int, int, string) -> int;
@@ -250,7 +265,7 @@ export component SpacesPage inherits Rectangle {
             }
             PageButton {
                 text: "在網頁開啟 ↗";
-                tip: root.personal ? "分享給別人、上傳檔案、還原「最近刪除」、隨手記與待辦請到網頁" : "上傳、刪除檔案、還原刪掉的頁面請到網頁";
+                tip: root.personal ? "分享給別人、刪除檔案、還原「最近刪除」、隨手記與待辦請到網頁" : "刪除檔案、還原刪掉的頁面請到網頁";
                 clicked => {
                     SpacesPageData.web();
                 }
@@ -373,7 +388,7 @@ export component SpacesPage inherits Rectangle {
                     }
                 }
             }
-            ScrollView {
+            right-sv := ScrollView {
                 // 內容寬度跟著可見寬度（換行的長文字不會把內容撐寬、被右邊切掉）
                 content-width: self.visible-width;
                 horizontal-stretch: 1;
@@ -419,8 +434,58 @@ export component SpacesPage inherits Rectangle {
                         font-size: 13px;
                         wrap: word-wrap;
                     }
-                    if SpacesPageData.content-visible: Reader {
+                    // 從搜尋結果打開（跟上 Hayaku 1.6.1）：「關鍵字」第 n／m 筆，‹ › 切換、✕ 不標了
+                    if SpacesPageData.content-visible && SpacesPageData.find-count > 0: Rectangle {
+                        background: Theme.fill;
+                        border-radius: 12px;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 6px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 6px;
+                            Text {
+                                text: "「" + SpacesPageData.find-text + "」第 " + (SpacesPageData.find-index + 1) + "／" + SpacesPageData.find-count + " 筆";
+                                color: Theme.ink;
+                                font-size: Theme.fs-sm;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            PageButton {
+                                text: "‹";
+                                tip: "上一筆";
+                                enabled: SpacesPageData.find-count > 1;
+                                clicked => {
+                                    SpacesPageData.find-step(false);
+                                }
+                            }
+                            PageButton {
+                                text: "›";
+                                tip: "下一筆";
+                                enabled: SpacesPageData.find-count > 1;
+                                clicked => {
+                                    SpacesPageData.find-step(true);
+                                }
+                            }
+                            PageButton {
+                                text: "✕";
+                                tip: "不標了";
+                                clicked => {
+                                    SpacesPageData.find-clear();
+                                }
+                            }
+                        }
+                    }
+                    if SpacesPageData.content-visible: reader := Reader {
                         text: SpacesPageData.content;
+                        mark-start: SpacesPageData.find-start;
+                        mark-end: SpacesPageData.find-end;
+                        mark-token: SpacesPageData.find-token;
+                        // 捲到找到的位置（擺在可見範圍上面三分之一）
+                        mark-moved(y) => {
+                            right-sv.content-y = max(min(0px, right-sv.visible-height - right-sv.content-height), min(0px, right-sv.visible-height / 3 - self.y - y));
+                        }
                     }
                     if SpacesPageData.files-visible: VerticalLayout {
                         spacing: 6px;
@@ -442,7 +507,7 @@ export component SpacesPage inherits Rectangle {
                             }
                         }
                         Text {
-                            text: "點兩下資料夾進去、點兩下文件打開、點兩下檔案直接看內容（圖片、PDF、Word、Excel、文字檔）。上傳、刪除檔案、打包 zip 下載請到網頁。";
+                            text: "點兩下資料夾進去、點兩下文件打開、點兩下檔案直接看內容（圖片、PDF、Word、Excel、文字檔）。〔⬆ 上傳檔案〕在下面；刪除檔案、打包 zip 下載請到網頁。";
                             color: Theme.muted;
                             font-size: 11px;
                             wrap: word-wrap;
@@ -505,6 +570,26 @@ export component SpacesPage inherits Rectangle {
                             tip: "改頁名、整頁換成新的內容（換掉前網頁會自動存一版）";
                             clicked => {
                                 SpacesPageData.edit();
+                            }
+                        }
+                        // 跟上 Hayaku 1.6.1：資料夾放進資料夾，文件頁插進內文（下拉選插在哪個標題底下）
+                        PageButton {
+                            text: SpacesPageData.uploading ? "上傳中…" : "⬆ 上傳檔案";
+                            enabled: !SpacesPageData.uploading;
+                            tip: SpacesPageData.doc-only-visible
+                                ? "選一個檔案插進這頁（5 MB 內：PDF、Word、Excel、PowerPoint、圖片、文字檔）"
+                                : "選一個檔案放進這個資料夾（5 MB 內：PDF、Word、Excel、PowerPoint、圖片、文字檔）";
+                            clicked => {
+                                SpacesPageData.upload();
+                            }
+                        }
+                        if SpacesPageData.doc-only-visible && SpacesPageData.upload-headings.length > 1: TipArea {
+                            text: "上傳的檔案插在哪裡";
+                            SelectField {
+                                width: 200px;
+                                height: 36px;
+                                items: SpacesPageData.upload-headings;
+                                current <=> SpacesPageData.upload-heading-index;
                             }
                         }
                     }

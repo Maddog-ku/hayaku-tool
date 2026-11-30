@@ -186,6 +186,10 @@ impl Page {
             }
         });
         on!(d, self, on_d_attach_open, |p, i| p.open_attachment(i as usize));
+        // 跟上 Hayaku 1.6.1：〔⬆ 上傳附件〕
+        on!(d, self, on_d_attach_upload, |p| {
+            shared::spawn("上傳附件", async move { p.upload_attachment().await });
+        });
         on!(d, self, on_d_attach_web_open, |p| {
             if let Some(url) = p.st.borrow().attach_web.clone() {
                 hb_win::open(&url);
@@ -502,6 +506,53 @@ impl Page {
             d.set_d_attach(vec_model(lines));
             d.set_d_attach_web(has_web);
         });
+    }
+
+    /// 〔⬆ 上傳附件〕（跟上 Hayaku 1.6.1）：選檔、上傳到這個任務的附件，傳完重讀附件；同名時問要不要換成新版本。
+    async fn upload_attachment(self: Rc<Self>) {
+        if self.with_data(|d| d.get_d_attach_uploading()).unwrap_or(true) {
+            return;
+        }
+        let Some(key) = self.st.borrow().detail.as_ref().map(|d| d.key.clone()) else { return };
+        let picked = {
+            let w = self.ctx.window();
+            hb_ui_common::upload::pick(w.as_ref().map(|w| w.window()), &format!("上傳附件到 {key}"))
+        };
+        let file = match picked {
+            Ok(Some(f)) => f,
+            Ok(None) => return,
+            Err(e) => {
+                self.show_msg(Some(StatusMessage::error(e)));
+                return;
+            }
+        };
+        let name = file.name.clone();
+        self.with_data(|d| d.set_d_attach_uploading(true));
+        self.show_msg(Some(StatusMessage::ok(format!("上傳「{name}」到 {key} 中…"))));
+        let api = self.engine().api();
+        let ctx = self.ctx.clone();
+        let target = hb_api::UploadTarget::Task { code: key.clone() };
+        let result = hb_ui_common::upload::upload(&api, &target, file, |n| {
+            let w = ctx.window();
+            hb_ui_common::upload::confirm_replace(w.as_ref().map(|w| w.window()), n)
+        })
+        .await;
+        self.with_data(|d| d.set_d_attach_uploading(false));
+        match result {
+            Ok(None) => self.show_msg(Some(StatusMessage::ok(format!("沒有上傳，保留原本的「{name}」")))),
+            Ok(Some(r)) => {
+                self.show_msg(Some(StatusMessage::ok(format!("已上傳「{}」到 {key} 的附件", r.name))));
+                // 還在看同一個任務就重讀附件
+                if self.st.borrow().detail.as_ref().is_some_and(|d| d.key == key) {
+                    self.st.borrow_mut().attach_for = None;
+                    self.clone().load_attachments().await;
+                }
+            }
+            Err(e) => {
+                log::error!("上傳「{name}」到 {key} 失敗: {e}");
+                self.show_msg(Some(StatusMessage::error(e)));
+            }
+        }
     }
 
     fn open_attachment(&self, index: usize) {

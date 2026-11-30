@@ -9,7 +9,7 @@ pub mod models;
 pub mod transport;
 pub mod work_math;
 
-pub use api::HayakuApi;
+pub use api::{HayakuApi, UPLOAD_EXTENSIONS, UPLOAD_MAX_BYTES, check_upload, is_name_taken};
 pub use key_finder::KeyFinder;
 pub use models::*;
 pub use transport::{BoxFuture, McpError, McpTransport};

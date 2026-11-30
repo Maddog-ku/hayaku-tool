@@ -331,10 +331,34 @@ export component RowList {
 export component Reader {
     in property <string> text;
     in property <length> font-size: 13px;
+    // 搜尋標示（跟上 Hayaku 1.6.1）：mark-start／mark-end 是 UTF-8 位元組位置，-1 不標；
+    // mark-token 加一就套用，標好用 mark-moved 回報那個位置的 y（相對這個元件），外層拿去捲動
+    in property <int> mark-start: -1;
+    in property <int> mark-end: -1;
+    in property <int> mark-token;
+    callback mark-moved(length);
+    property <bool> marking;
     min-width: min(input.min-width, 80px);
     preferred-width: input.preferred-width;
     min-height: input.preferred-height;
     preferred-height: input.preferred-height;
+    function apply-mark() {
+        if root.mark-start >= 0 && root.mark-end > root.mark-start {
+            root.marking = true;
+            input.set-selection-offsets(root.mark-start, root.mark-end);
+            root.marking = false;
+        } else {
+            input.clear-selection();
+        }
+    }
+    init => {
+        if root.mark-start >= 0 {
+            root.apply-mark();
+        }
+    }
+    changed mark-token => {
+        root.apply-mark();
+    }
     input := TextInput {
         width: root.width;
         height: root.height;
@@ -344,8 +368,14 @@ export component Reader {
         wrap: word-wrap;
         color: Theme.ink;
         font-size: root.font-size;
-        selection-background-color: Theme.accent-soft;
+        // 搜尋標示用黃底（使用者自己選取時也是，標示清掉後回到原本的顏色）
+        selection-background-color: root.mark-start >= 0 ? (Theme.dark ? #6B5A1A : #FFE27A) : Theme.accent-soft;
         selection-foreground-color: Theme.ink;
+        cursor-position-changed(p) => {
+            if root.marking {
+                root.mark-moved(p.y);
+            }
+        }
     }
 }
 
