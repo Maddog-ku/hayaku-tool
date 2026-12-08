@@ -23,8 +23,10 @@ fn activity_label(name: &str) -> Option<&'static str> {
         "approvalState" => "核准狀態",
         "subtask" => "子任務",
         "milestones" => "里程碑",
-        "category" => "分類",
-        "severity" => "嚴重度",
+        "category" | "testCategory" => "分類",
+        "severity" | "testSeverity" => "嚴重度",
+        // 跟上 Hayaku 1.6.5（測試結果的輪數；代碼沒看過實際紀錄，先照猜的）
+        "round" | "testRound" => "輪數",
         "durationSeconds" => "工時",
         _ => return None,
     })
@@ -749,5 +751,19 @@ mod tests {
             ),
             ("規劃研究", "已完成", Some("DONE"), "nick.chio")
         );
+    }
+
+    #[test]
+    fn 異動紀錄_1_6_5_測試結果欄位() {
+        // 欄位代碼照實際回應（2026-12-08，MITO-1955 建立時的 testCategory）；輪數的代碼沒看過，照猜的
+        let items = HayakuApi::parse_task_activity(&j(r#"
+            {"items":[
+              {"type":"change","action":"修改了任務","actor":{"username":"a","displayName":"小明"},"source":"WEB",
+               "changes":{"testCategory":["待判斷","操作體驗"]},"createdAt":"2026-12-08T03:00:00Z"},
+              {"type":"change","action":"修改了任務","actor":{"username":"a","displayName":"小明"},"source":"WEB",
+               "changes":{"testRound":[1,2]},"createdAt":"2026-12-08T02:00:00Z"}
+            ],"nextCursor":null}"#));
+        assert_eq!(items[0].text, "修改了任務：分類 待判斷 → 操作體驗");
+        assert_eq!(items[1].text, "修改了任務：輪數 1 → 2");
     }
 }

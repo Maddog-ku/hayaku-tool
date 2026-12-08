@@ -201,6 +201,8 @@ pub struct TestInfo {
     pub round: i32,
     pub reporter: Option<String>,
     pub stage: Option<String>,
+    /// 測試任務的「計入返工率」（Hayaku 1.6.5，get_task 的 countsForRework）；沒給是 None。
+    pub counts_for_rework: Option<bool>,
 }
 
 impl TestInfo {
@@ -218,6 +220,7 @@ impl TestInfo {
             round,
             reporter: reporter.map(str::to_owned),
             stage: None,
+            counts_for_rework: None,
         }
     }
 

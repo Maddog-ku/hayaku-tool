@@ -367,6 +367,7 @@ impl HayakuApi {
             round: int(&["round", "fixRound", "rounds"]).unwrap_or(0),
             reporter,
             stage: field(&["testStage", "stage"]),
+            counts_for_rework: prop(t, "countsForRework").and_then(Value::as_bool),
         }
     }
 
@@ -881,5 +882,15 @@ mod tests {
         assert_eq!(f.history, vec!["建立", "小華  已確認"]);
         assert_eq!(f.created_tasks, vec!["F2P-1", "F2P-2"]);
         assert_eq!(f.screenshot_ids, vec!["s1", "s2"]);
+    }
+
+    #[test]
+    fn 測試任務_讀計入返工率() {
+        // 實際回應（2026-12-08，MITO-57）節錄
+        let t = j(r#"{"task":"MITO-57","type":"測試","testStage":"測試中","countsForRework":true}"#);
+        assert_eq!(HayakuApi::read_test_info(&t).counts_for_rework, Some(true));
+        let t = j(r#"{"task":"MITO-58","type":"測試","countsForRework":false}"#);
+        assert_eq!(HayakuApi::read_test_info(&t).counts_for_rework, Some(false));
+        assert_eq!(HayakuApi::read_test_info(&j(r#"{"task":"F2P-1","type":"一般"}"#)).counts_for_rework, None);
     }
 }

@@ -299,7 +299,11 @@ impl Page {
     }
 
     fn render_test_task_panel(&self, d: &TaskDetail) {
-        let (summary, progress, has_progress, counts) = test_task_summary(&d.children);
+        let (mut summary, progress, has_progress, counts) = test_task_summary(&d.children);
+        // Hayaku 1.6.5：取消勾選「計入返工率」的測試任務（資料轉移、維護問題單）標出來；MCP 只能讀不能改
+        if d.test.counts_for_rework == Some(false) {
+            summary += "・不計入返工率";
+        }
         self.with_data(|x| {
             x.set_d_test_summary(summary.into());
             x.set_d_test_progress(progress);
