@@ -55,11 +55,14 @@ impl HayakuApi {
     }
 
     /// 復驗：pass＝通過（已完成），否則退回（待修復，輪數 +1）；comment 變成一則留言。只有回報的人或專案管理員能用。
+    /// category：退回時一起改分類（分類還是待判斷時必填，Hayaku 1.6.3）。
+    #[allow(clippy::too_many_arguments)]
     pub async fn retest(
         &self,
         task: &str,
         pass: bool,
         comment: Option<&str>,
+        category: Option<&str>,
         assignees: Option<&[String]>,
         due: Option<NaiveDate>,
     ) -> Result<Option<String>, McpError> {
@@ -68,6 +71,9 @@ impl HayakuApi {
         args.insert("result".into(), json!(if pass { "pass" } else { "reopen" }));
         if !pass && let Some(c) = comment.filter(|c| !is_blank(c)) {
             args.insert("comment".into(), json!(c));
+        }
+        if !pass && let Some(c) = category.filter(|c| !is_blank(c)) {
+            args.insert("category".into(), json!(c));
         }
         if !pass && let Some(a) = assignees.filter(|a| !a.is_empty()) {
             args.insert("assignees".into(), json!(a));
@@ -594,6 +600,19 @@ mod tests {
         for (status, bucket) in cases {
             assert_eq!(TaskKinds::bucket(status, None, None), bucket, "{status}");
         }
+    }
+
+    #[test]
+    fn 分類_8個各有說明_進待修復要選分類() {
+        assert_eq!(TaskKinds::CATEGORIES.len(), TaskKinds::CATEGORY_HINTS.len());
+        assert_eq!(TaskKinds::CATEGORIES[0], "待判斷");
+        assert_eq!(TaskKinds::category_index(Some("bug")), Some(1));
+        assert_eq!(TaskKinds::category_index(Some("設計稿/畫面")), Some(4));
+        assert_eq!(TaskKinds::category_index(Some("沒有這個")), None);
+        assert_eq!(TaskKinds::category_index(None), None);
+        assert!(TaskKinds::needs_fix_category("待修復"));
+        assert!(!TaskKinds::needs_fix_category("修復中"));
+        assert!(!TaskKinds::needs_fix_category("處理中"));
     }
 
     #[test]

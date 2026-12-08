@@ -248,11 +248,15 @@ impl TimerEngine {
         .await;
     }
 
-    pub async fn set_task_status(&self, key: &str, status: &str) {
+    /// category：測試結果改成待修復時一起帶的分類（Hayaku 1.6.3 起必填）；其他狀態給 None。
+    pub async fn set_task_status(&self, key: &str, status: &str, category: Option<&str>) {
         self.guarded(
             async {
                 let mut fields = Map::new();
                 fields.insert("status".into(), json!(status));
+                if let Some(c) = category {
+                    fields.insert("category".into(), json!(c));
+                }
                 let message = self.0.api.update_task(key, fields).await?;
                 self.notify(message.filter(|m| !m.is_empty()).unwrap_or_else(|| format!("{key} 改成「{status}」")));
                 self.invalidate_extras();

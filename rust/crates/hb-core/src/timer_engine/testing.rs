@@ -184,7 +184,22 @@ impl TimerEngine {
 
     /// 復驗：通過（已完成；待復驗後面還有子狀態時是到下一個，例 待上正式機）或退回（待修復，輪數 +1，說明變成一則留言）。
     pub async fn retest(&self, key: &str, pass: bool, comment: Option<&str>) -> Result<String, CoreError> {
-        let message = self.0.api.retest(key, pass, comment, None, None).await?;
+        self.retest_with(key, pass, comment, None).await
+    }
+
+    /// 退回（〔有問題〕〔退回〕）並一起改分類；分類還是待判斷時一定要帶（Hayaku 1.6.3）。
+    pub async fn reopen(&self, key: &str, comment: &str, category: Option<&str>) -> Result<String, CoreError> {
+        self.retest_with(key, false, Some(comment), category).await
+    }
+
+    async fn retest_with(
+        &self,
+        key: &str,
+        pass: bool,
+        comment: Option<&str>,
+        category: Option<&str>,
+    ) -> Result<String, CoreError> {
+        let message = self.0.api.retest(key, pass, comment, category, None, None).await?;
         log::info!("測試結果 {key} 復驗：{}", if pass { "通過" } else { "退回" });
         self.after_test_change(key).await;
         Ok(non_empty(message).unwrap_or_else(|| {

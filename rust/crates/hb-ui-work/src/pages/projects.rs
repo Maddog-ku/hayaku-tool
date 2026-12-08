@@ -428,7 +428,19 @@ pub fn init(ctx: &WorkCtx) {
             return;
         };
         let status = status.to_string();
-        spawn("批次改狀態", batch(page, "status", status.clone(), format!("狀態改成「{status}」")));
+        spawn("批次改狀態", async move {
+            // 測試結果改成待修復要選分類（Hayaku 1.6.3）：問一次，整批都帶
+            let mut category = None;
+            if TaskKinds::needs_fix_category(&status) {
+                let n = page.selected.borrow().len().min(100);
+                category = hb_ui_common::test_action::ask_category(&format!("{n} 項 → {status}"), None).await;
+                if category.is_none() {
+                    return;
+                }
+            }
+            let what = format!("狀態改成「{status}」");
+            batch_with(page, "status", status, category, what).await
+        });
     });
     g.on_apply_priority(|| {
         let Some(page) = current() else { return };
@@ -772,6 +784,11 @@ async fn batch_edit(page: Rc<Page>) {
 
 /// 批次修改（C# `BatchAsync`）：最多 100 個，逐筆成功或失敗。
 async fn batch(page: Rc<Page>, field: &'static str, value: String, what: String) {
+    batch_with(page, field, value, None, what).await
+}
+
+/// category：改成待修復時每筆一起帶的測試結果分類。
+async fn batch_with(page: Rc<Page>, field: &'static str, value: String, category: Option<String>, what: String) {
     let Some(project) = page.selected_project() else { return };
     let items: Vec<Map<String, Value>> = page
         .selected
@@ -782,6 +799,9 @@ async fn batch(page: Rc<Page>, field: &'static str, value: String, what: String)
             let mut m = Map::new();
             m.insert("task".into(), json!(k));
             m.insert(field.into(), json!(value));
+            if let Some(c) = &category {
+                m.insert("category".into(), json!(c));
+            }
             m
         })
         .collect();

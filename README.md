@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Maddog-ku/hayaku-tool/releases/latest"><img src="https://img.shields.io/github/v/release/Maddog-ku/hayaku-tool?style=for-the-badge&label=%E7%9B%AE%E5%89%8D%E7%89%88%E6%9C%AC&color=2f6feb" alt="目前版本"></a>
-  <img src="https://img.shields.io/badge/Hayaku-1.6.1-2ea043?style=for-the-badge" alt="跟上 Hayaku 1.6.1">
+  <img src="https://img.shields.io/badge/Hayaku-1.6.4-2ea043?style=for-the-badge" alt="跟上 Hayaku 1.6.4">
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-f0883e?style=for-the-badge" alt="Windows 10 / 11 x64">
   <img src="https://img.shields.io/badge/Rust-Slint-8250df?style=for-the-badge" alt="Rust + Slint">
 </p>
@@ -211,7 +211,7 @@
 ## 進行中
 
 - **欄位待核對**：測試結果、會議紀錄人、相關任務與會議、自訂欄位、里程碑、子任務範本等回應沒有實際資料，照工具說明寬鬆解析，有資料後要回頭核對。
-- **沒有實測**：任務文件的補一段、改一段、新增文件（避免改到公司文件）；上傳檔案（v2.10.0）。
+- **沒有實測**：任務文件的補一段、改一段、新增文件（避免改到公司文件）；上傳檔案（v2.10.0）；測試結果退回與改成待修復時選分類（v2.11.0）。
 - **還沒做**：釘選列的我的空間頁（隨手記、待辦、工作日誌）、團隊空間會議節點釘到托盤（還沒有實際資料可以核對格式）。
 - **MCP 做不到的**：跨專案移動任務、刪除與下載打包附件、托盤排序、系統與專案設定、問題回報轉任務等，畫面上放「到網頁處理」的連結。
 - **舊版 C# WPF**：已停止維護，什麼時候從 repo 移除還沒決定。

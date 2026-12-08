@@ -426,25 +426,25 @@ impl SlackBridge {
                 }
                 return Ok(());
             }
-            self.run(p, action, None).await;
+            self.run(p, action, None, None).await;
         } else if i.r#type == "view_submission"
             && i.callback_id.as_deref() == Some(M::REASON_CALLBACK)
             && let Some((action, key)) = i.metadata.as_deref().and_then(|m| m.split_once('|'))
         {
             let found = inner.state.borrow().find(key).filter(|p| p.done.is_none()).cloned();
             if let Some(p) = found {
-                self.run(p, action, i.reason.as_deref().map(str::trim)).await;
+                self.run(p, action, i.reason.as_deref().map(str::trim), i.category.as_deref()).await;
             }
         }
         Ok(())
     }
 
-    async fn run(&self, mut p: SlackPost, action: &str, reason: Option<&str>) {
+    async fn run(&self, mut p: SlackPost, action: &str, reason: Option<&str>, category: Option<&str>) {
         let inner = &self.0;
         if !inner.busy.borrow_mut().insert(p.key.clone()) {
             return;
         }
-        match self.do_action(&p, action, reason).await {
+        match self.do_action(&p, action, reason, category).await {
             Ok(result) => {
                 let done = format!("{result}（{}，從 Slack）", now().format("%H:%M"));
                 p.done = Some(done.clone());
@@ -466,7 +466,13 @@ impl SlackBridge {
         inner.busy.borrow_mut().remove(&p.key);
     }
 
-    async fn do_action(&self, p: &SlackPost, action: &str, reason: Option<&str>) -> Result<String, CoreError> {
+    async fn do_action(
+        &self,
+        p: &SlackPost,
+        action: &str,
+        reason: Option<&str>,
+        category: Option<&str>,
+    ) -> Result<String, CoreError> {
         let engine = &self.0.engine;
         let key = || p.task_key.clone().ok_or_else(|| CoreError::InvalidOperation("這則訊息沒有任務編號".to_owned()));
         let request = || {
@@ -505,8 +511,11 @@ impl SlackBridge {
                 let Some(r) = reason else {
                     return Err(CoreError::InvalidOperation("退回要填原因".to_owned()));
                 };
-                engine.retest(&key()?, false, Some(r)).await?;
-                Ok(format!("↩ 已退回：{r}"))
+                engine.reopen(&key()?, r, category).await?;
+                Ok(match category {
+                    Some(c) => format!("↩ 已退回（{c}）：{r}"),
+                    None => format!("↩ 已退回：{r}"),
+                })
             }
             M::FIX => {
                 engine.start_fix(&key()?, None, true).await?;

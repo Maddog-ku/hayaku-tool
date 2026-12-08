@@ -191,7 +191,15 @@ impl TaskMenu {
         let engine = self.engine.clone();
         let key = key.to_owned();
         let task = async move {
-            engine.set_task_status(&key, &name).await;
+            // 測試結果改成待修復要選分類（Hayaku 1.6.3）
+            let mut category = None;
+            if hb_api::TaskKinds::needs_fix_category(&name) {
+                category = crate::test_action::ask_category(&format!("{key} → {name}"), None).await;
+                if category.is_none() {
+                    return;
+                }
+            }
+            engine.set_task_status(&key, &name, category.as_deref()).await;
             engine.after_external_change().await; // 清單上的狀態跟著更新
         };
         if let Err(e) = slint::spawn_local(task) {

@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use chrono::NaiveDateTime;
-use hb_api::{ChangeRequest, DateTimeOffset, NotificationItem, WorkMath};
+use hb_api::{ChangeRequest, DateTimeOffset, NotificationItem, TaskKinds, WorkMath};
 use serde_json::{Value, json};
 
 use crate::slack_state::SlackPost;
@@ -24,6 +24,8 @@ pub struct SlackInteraction {
     pub callback_id: Option<String>,
     pub metadata: Option<String>,
     pub reason: Option<String>,
+    /// 退回表單選的分類（Hayaku 1.6.3：送去修一定要選）
+    pub category: Option<String>,
 }
 
 pub struct SlackMessages;
@@ -188,7 +190,7 @@ impl SlackMessages {
         blocks
     }
 
-    /// 拒絕申請、退回測試結果要填原因的表單；拒絕的說明可以不填，退回一定要填。
+    /// 拒絕申請、退回測試結果要填原因的表單；拒絕的說明可以不填，退回一定要填，也一定要選分類（Hayaku 1.6.3）。
     pub fn reason_modal(p: &SlackPost, action: &str) -> Value {
         let reject = action == Self::REJECT;
         let mut blocks = vec![section(&format!("*{}*\n{}", Self::escape(&p.title), Self::escape(first_line(&p.body))))];
@@ -202,6 +204,25 @@ impl SlackMessages {
             "label": plain(if reject { "給申請人的說明" } else { "退回的原因" }),
             "element": { "type": "plain_text_input", "action_id": "text", "multiline": true },
         }));
+        if !reject {
+            let options: Vec<Value> = TaskKinds::CATEGORIES
+                .iter()
+                .zip(TaskKinds::CATEGORY_HINTS)
+                .skip(1) // 待判斷不能選
+                .map(|(name, hint)| json!({ "text": plain(name), "value": name, "description": plain(hint) }))
+                .collect();
+            blocks.push(json!({
+                "type": "input",
+                "block_id": "category",
+                "label": plain("分類"),
+                "element": {
+                    "type": "static_select",
+                    "action_id": "pick",
+                    "placeholder": plain("請選分類"),
+                    "options": options,
+                },
+            }));
+        }
         json!({
             "type": "modal",
             "callback_id": Self::REASON_CALLBACK,
@@ -226,6 +247,9 @@ impl SlackMessages {
             None => (None, None),
         };
         let reason = p.get("view").and_then(|view| s(view, &["state", "values", "reason", "text", "value"]));
+        let category = p
+            .get("view")
+            .and_then(|view| s(view, &["state", "values", "category", "pick", "selected_option", "value"]));
         SlackInteraction {
             r#type: s(p, &["type"]).unwrap_or_default(),
             user_id: s(p, &["user", "id"]),
@@ -237,6 +261,7 @@ impl SlackMessages {
             callback_id: s(p, &["view", "callback_id"]),
             metadata: s(p, &["view", "private_metadata"]),
             reason,
+            category,
         }
     }
 }
@@ -536,13 +561,14 @@ mod tests {
         let payload: Value = serde_json::from_str(
             r#"{"type":"view_submission","user":{"id":"U1"},
              "view":{"callback_id":"reason","private_metadata":"reopen|n:9",
-                     "state":{"values":{"reason":{"text":{"type":"plain_text_input","value":"還是會當"}}}}}}"#,
+                     "state":{"values":{"reason":{"text":{"type":"plain_text_input","value":"還是會當"}},
+                                        "category":{"pick":{"type":"static_select","selected_option":{"value":"Bug"}}}}}}}"#,
         )
         .unwrap();
         let i = SlackMessages::parse_interaction(&payload);
         assert_eq!(
-            (Some("reason"), Some("reopen|n:9"), Some("還是會當")),
-            (i.callback_id.as_deref(), i.metadata.as_deref(), i.reason.as_deref())
+            (Some("reason"), Some("reopen|n:9"), Some("還是會當"), Some("Bug")),
+            (i.callback_id.as_deref(), i.metadata.as_deref(), i.reason.as_deref(), i.category.as_deref())
         );
     }
 

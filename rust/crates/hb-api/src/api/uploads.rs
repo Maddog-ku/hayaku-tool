@@ -1,5 +1,6 @@
 //! 跟上 Hayaku 1.6.1：上傳檔案到空間的資料夾、文件頁，或任務附件（系統管理員要先打開「MCP 可以上傳檔案」）。
 //! 小文字檔（256 KB 內、UTF-8）用 upload_text_file 一次完成；其他走 create_upload → PUT 一次性網址 → finish_upload。
+//! 跟上 Hayaku 1.6.3：也收網頁 HTML（.html、.htm），upload_text_file 也收 .tsv、.html、.htm。
 //! create_upload 的回應是實際看過的（uploadId、uploadUrl、method、headers）；finish_upload、upload_text_file 的回應沒有實際資料，寬鬆讀。
 
 use serde_json::{Value, json};
@@ -15,10 +16,11 @@ pub const UPLOAD_MAX_BYTES: u64 = 5 * 1024 * 1024;
 /// upload_text_file 的上限。
 const TEXT_MAX_BYTES: usize = 256 * 1024;
 /// create_upload 收的副檔名。
-pub const UPLOAD_EXTENSIONS: &[&str] =
-    &["pdf", "docx", "xlsx", "pptx", "png", "jpg", "jpeg", "gif", "webp", "csv", "tsv", "txt", "md", "json"];
-/// upload_text_file 收的副檔名（tsv 說明沒列，走 create_upload）。
-const TEXT_EXTENSIONS: &[&str] = &["csv", "txt", "md", "json"];
+pub const UPLOAD_EXTENSIONS: &[&str] = &[
+    "pdf", "docx", "xlsx", "pptx", "png", "jpg", "jpeg", "gif", "webp", "csv", "tsv", "txt", "md", "json", "html", "htm",
+];
+/// upload_text_file 收的副檔名。
+const TEXT_EXTENSIONS: &[&str] = &["csv", "tsv", "txt", "md", "json", "html", "htm"];
 
 fn extension(name: &str) -> Option<String> {
     let (stem, ext) = name.rsplit_once('.')?;
@@ -30,7 +32,7 @@ pub fn check_upload(name: &str, size: u64) -> Result<(), String> {
     let ok = extension(name).is_some_and(|e| UPLOAD_EXTENSIONS.contains(&e.as_str()));
     if !ok {
         return Err(format!(
-            "「{name}」不能用 HayakuBar 上傳：只收 PDF、Word、Excel、PowerPoint、圖片（png、jpg、gif、webp）與文字檔（csv、tsv、txt、md、json），其他請到網頁上傳"
+            "「{name}」不能用 HayakuBar 上傳：只收 PDF、Word、Excel、PowerPoint、圖片（png、jpg、gif、webp）、文字檔（csv、tsv、txt、md、json）與網頁（html、htm），其他請到網頁上傳"
         ));
     }
     if size == 0 {
@@ -140,6 +142,17 @@ mod tests {
         assert!(check_upload("a.png", 0).is_err());
         assert!(check_upload("a.png", UPLOAD_MAX_BYTES).is_ok());
         assert!(check_upload("a.png", UPLOAD_MAX_BYTES + 1).is_err());
+        // Hayaku 1.6.3：也收網頁 HTML
+        assert!(check_upload("報告.html", 10).is_ok());
+        assert!(check_upload("報告.HTM", 10).is_ok());
+    }
+
+    #[test]
+    fn small_text_routes() {
+        assert!(as_small_text("a.tsv", b"a	b").is_some());
+        assert!(as_small_text("a.html", b"<p>x</p>").is_some());
+        assert!(as_small_text("a.pdf", b"x").is_none());
+        assert!(as_small_text("a.htm", &[0xff, 0xfe]).is_none());
     }
 
     #[test]

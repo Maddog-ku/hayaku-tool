@@ -10,6 +10,8 @@ export component AddTestResultWindow inherits Window {
     in-out property <string> title-text;
     in-out property <string> content;
     in property <[string]> categories;
+    /// 每個分類的一句說明（跟 categories 同順序，Hayaku 1.6.3）
+    in property <[string]> category-hints;
     in-out property <int> category: 0;
     in property <[string]> severities;
     in-out property <int> severity: 2;
@@ -84,34 +86,40 @@ export component AddTestResultWindow inherits Window {
         }
         Section {
             index: 3;
-            HorizontalLayout {
-                spacing: 12px;
-                alignment: start;
-                VerticalLayout {
-                    spacing: 6px;
-                    FieldLabel {
-                        text: "分類";
+            VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel {
+                            text: "分類";
+                        }
+                        Dropdown {
+                            width: 160px;
+                            height: 42px;
+                            items: root.categories;
+                            current <=> root.category;
+                            enabled: !root.busy;
+                        }
                     }
-                    Dropdown {
-                        width: 140px;
-                        height: 42px;
-                        items: root.categories;
-                        current <=> root.category;
-                        enabled: !root.busy;
+                    VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel {
+                            text: "嚴重度";
+                        }
+                        Dropdown {
+                            width: 120px;
+                            height: 42px;
+                            items: root.severities;
+                            current <=> root.severity;
+                            enabled: !root.busy;
+                        }
                     }
                 }
-                VerticalLayout {
-                    spacing: 6px;
-                    FieldLabel {
-                        text: "嚴重度";
-                    }
-                    Dropdown {
-                        width: 120px;
-                        height: 42px;
-                        items: root.severities;
-                        current <=> root.severity;
-                        enabled: !root.busy;
-                    }
+                MutedText {
+                    text: root.category >= 0 && root.category < root.category-hints.length ? root.category-hints[root.category] : "";
                 }
             }
         }

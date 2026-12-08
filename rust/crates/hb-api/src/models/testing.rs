@@ -24,7 +24,31 @@ pub struct TaskKinds;
 
 impl TaskKinds {
     pub const SEVERITIES: [&'static str; 4] = ["致命", "嚴重", "一般", "輕微"];
-    pub const CATEGORIES: [&'static str; 3] = ["待判斷", "Bug", "需求變更"];
+    /// 測試結果的分類（跟上 Hayaku 1.6.3：3 個擴充成 8 個；第一個「待判斷」是預設值，送去修時不能停在這個）。
+    pub const CATEGORIES: [&'static str; 8] =
+        ["待判斷", "Bug", "規格問題", "待確認", "設計稿/畫面", "操作體驗", "需求變更", "測試環境/資料"];
+    /// 每個分類的一句說明（照 MCP 工具說明，跟 CATEGORIES 同順序）。
+    pub const CATEGORY_HINTS: [&'static str; 8] = [
+        "還沒判斷；送去修時要改成其他分類",
+        "規格寫清楚了，程式沒照做或寫壞（返工歸屬：開發）",
+        "規格漏寫、前後矛盾，或和程式不同（返工歸屬：規格）",
+        "規則沒人決定過，要 PM 拍板（返工歸屬：規格）",
+        "跟設計稿不同、文字、樣式、版面（返工歸屬：開發）",
+        "照規格做了，但操作不順，要改得更好用（返工歸屬：規格）",
+        "客戶或 PM 改需求、加功能（不算返工）",
+        "測試機、資料、部署問題，不是功能本身（不算返工）",
+    ];
+
+    /// 改成這個狀態要帶分類嗎：進待修復（含待修復段的子狀態）時一定要選分類、不能是待判斷（Hayaku 1.6.3）。
+    pub fn needs_fix_category(status: &str) -> bool {
+        Self::stage_of(status, None) == "待修復"
+    }
+
+    /// 分類在 CATEGORIES 的位置；認不得（沒有、代碼不同）是 None。
+    pub fn category_index(category: Option<&str>) -> Option<usize> {
+        let c = category?.trim();
+        Self::CATEGORIES.iter().position(|x| x.eq_ignore_ascii_case(c) || x.replace('/', "／") == c)
+    }
 
     /// 測試結果的狀態（網頁的順序）；「不處理」是結案的一種。
     pub const RESULT_STATUSES: [&'static str; 7] =

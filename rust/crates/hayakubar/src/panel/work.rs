@@ -565,7 +565,17 @@ impl PanelInner {
             menu::show_later(p.ui.as_weak(), entries, MenuPlace::RightOf(anchor), move |i| {
                 if let Some(name) = i.checked_sub(1).and_then(|j| names.get(j)).cloned() {
                     let k = key.clone();
-                    spawn(async move { engine.set_task_status(&k, &name).await });
+                    spawn(async move {
+                        // 測試結果改成待修復要選分類（Hayaku 1.6.3）
+                        let mut category = None;
+                        if hb_api::TaskKinds::needs_fix_category(&name) {
+                            category = hb_ui_common::test_action::ask_category(&format!("{k} → {name}"), None).await;
+                            if category.is_none() {
+                                return;
+                            }
+                        }
+                        engine.set_task_status(&k, &name, category.as_deref()).await
+                    });
                 }
             });
         });

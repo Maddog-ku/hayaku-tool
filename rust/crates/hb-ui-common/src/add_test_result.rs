@@ -51,6 +51,7 @@ pub fn open(
     let Some(ui) = dialog::create("加入測試結果", AddTestResultWindow::new) else { return };
     ui.set_heading(format!("🧪 {test_task} {test_title}").trim_end().into());
     ui.set_categories(strings(TaskKinds::CATEGORIES.iter().map(|s| s.to_string())));
+    ui.set_category_hints(strings(TaskKinds::CATEGORY_HINTS.iter().map(|s| s.to_string())));
     ui.set_category(0);
     ui.set_severities(strings(TaskKinds::SEVERITIES.iter().map(|s| s.to_string())));
     ui.set_severity(2);

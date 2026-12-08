@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use chrono::{Datelike, NaiveDate, TimeDelta, Weekday};
 use futures_util::future::join_all;
-use hb_api::{BatchResult, MilestoneRef, ProjectDetail};
+use hb_api::{BatchResult, MilestoneRef, ProjectDetail, TaskKinds};
 use hb_core::TimerEngine;
 use serde_json::{Map, Value, json};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -365,6 +365,19 @@ pub fn open(engine: &TimerEngine, project: Rc<ProjectDetail>, tasks: Vec<BatchTa
             ui.set_busy(true);
             ui.set_error("".into());
             dialog::spawn(async move {
+                // 測試結果改成待修復要選分類（Hayaku 1.6.3）：問一次，整批都帶
+                let mut category = None;
+                if let Edit::Status { name, .. } = &edit
+                    && TaskKinds::needs_fix_category(name)
+                {
+                    category = crate::test_action::ask_category(&format!("{} 項 → {name}", tasks.len().min(100)), None).await;
+                    if category.is_none() {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.set_busy(false);
+                        }
+                        return;
+                    }
+                }
                 let api = engine.api();
                 let result: Result<(Vec<BatchResult>, Vec<String>), String> = async {
                     let mut milestones = HashMap::new();
@@ -380,7 +393,12 @@ pub fn open(engine: &TimerEngine, project: Rc<ProjectDetail>, tasks: Vec<BatchTa
                             }
                         }
                     }
-                    let (items, skipped) = plan(&edit, &tasks, &milestones);
+                    let (mut items, skipped) = plan(&edit, &tasks, &milestones);
+                    if let Some(c) = &category {
+                        for m in &mut items {
+                            m.insert("category".into(), json!(c));
+                        }
+                    }
                     if items.is_empty() {
                         return Err(format!("沒有要改的任務：{}", skipped.join("、")));
                     }

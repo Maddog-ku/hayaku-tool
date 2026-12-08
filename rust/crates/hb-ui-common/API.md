@@ -164,7 +164,8 @@ row.time_color = vm.time_color.code();   // .slint：color: ColorKeys.color(row.
 
 | 函式 | C# | 說明 |
 |---|---|---|
-| `test_action::open(engine, &TestActionRequest, done: Option<Rc<dyn Fn(&str)>>)` | `TestActionWindow` | action "fix"＝開始修，其他＝退回；同一筆（action:key）只開一個；done 收伺服器說明 |
+| `test_action::open(engine, &TestActionRequest, done: Option<Rc<dyn Fn(&str)>>)` | `TestActionWindow` | action "fix"＝開始修，其他＝退回（要選分類）；同一筆（action:key）只開一個；done 收伺服器說明 |
+| `test_action::ask_category(heading, current: Option<&str>).await -> Option<String>` | `TestActionWindow`（只選分類） | 測試結果改成待修復前問分類（`TaskKinds::needs_fix_category`）；current 認得就先選好；None＝取消 |
 | `add_test_result::open(engine, test_task, test_title, parent: Option<&str>, siblings: &[(String, String)], added: Option<Rc<dyn Fn(&str)>>)` | `AddTestResultWindow` | 同一個測試任務只開一個（App 的 action "add" 開這個） |
 | `advance_tests::open(engine, project, &TestSubStatus, tasks: Option<Vec<String>>, done)` | `AdvanceTestsWindow` | tasks None＝那個子狀態全部 |
 | `apply_template::open(engine, project, tasks: Vec<String>, owner, done: Box<dyn Fn(bool)>)` | `ApplyTemplateWindow` | 視窗關掉時 done(有沒有套用)（C# `Applied`） |

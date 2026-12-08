@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use chrono::{Datelike, Local, NaiveDate, TimeDelta};
-use hb_api::{KeyFinder, ProjectDetail, TaskDetail, TimeEntry, WorkMath};
+use hb_api::{KeyFinder, ProjectDetail, TaskDetail, TaskKinds, TimeEntry, WorkMath};
 use hb_ui_common::date_range::{from_int, to_int};
 use hb_ui_common::inputs::{self, ActionError, StatusMessage};
 use serde_json::{Map, Value, json};
@@ -606,10 +606,34 @@ impl Page {
         let Some(status) = self.with_data(|d| slint::Model::row_data(&d.get_d_status_items(), index)).flatten() else {
             return;
         };
-        if self.st.borrow().detail.as_ref().is_none_or(|d| d.status == status.as_str()) {
+        let Some(d) = self.st.borrow().detail.clone() else { return };
+        if d.status == status.as_str() {
             return;
         }
-        self.spawn_update(json!({ "status": status.as_str() }), "狀態".to_owned());
+        if !TaskKinds::needs_fix_category(&status) {
+            self.spawn_update(json!({ "status": status.as_str() }), "狀態".to_owned());
+            return;
+        }
+        // 測試結果改成待修復要選分類（Hayaku 1.6.3）；目前的分類認得就先選好，取消時下拉改回原本的狀態
+        let Some(p) = self.rc() else { return };
+        shared::spawn("改成待修復", async move {
+            let heading = format!("{} {} → {status}", d.key, d.title);
+            match hb_ui_common::test_action::ask_category(&heading, d.test.category.as_deref()).await {
+                Some(category) => {
+                    let mut fields = Map::new();
+                    fields.insert("status".into(), json!(status.as_str()));
+                    fields.insert("category".into(), json!(category));
+                    p.update(fields, "狀態").await
+                }
+                None => {
+                    let items = p.with_data(|x| x.get_d_status_items());
+                    if let Some(items) = items {
+                        let index = slint::Model::iter(&items).position(|s| s == d.status.as_str());
+                        p.with_data(|x| x.set_d_status_index(index.map_or(-1, |i| i as i32)));
+                    }
+                }
+            }
+        });
     }
 
     fn priority_selected(&self, index: usize) {
