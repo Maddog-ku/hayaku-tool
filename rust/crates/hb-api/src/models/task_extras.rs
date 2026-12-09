@@ -169,4 +169,6 @@ pub struct TaskTreeRow {
     pub priority: Option<String>,
     pub planned_start: Option<NaiveDate>,
     pub planned_end: Option<NaiveDate>,
+    /// 狀態勾了「等待外部（不計入逾期）」（Hayaku 1.6.6，statusExcludeFromOverdue）：過了預計結束日也不算逾期、不標紅。
+    pub waiting: bool,
 }

@@ -119,6 +119,7 @@ pub(crate) fn empty_state(
     }
     match tab {
         "overdue" => ("🎉", "都跟上進度了", "", ""),
+        "waiting" => ("⏳", "狀態勾了「等待外部」的任務會出現在這裡", "", ""),
         "should_start" => ("👍", "該開始的都開始了", "", ""),
         "test" => ("🧪", "有人指派測試給你時會出現在這裡", "", ""),
         DONE_TAB => ("🗂", "換個期間看看", "", ""),
@@ -737,6 +738,7 @@ impl Page {
                 planned_end: t.planned_end,
                 timing: running.contains(&t.key) || t.timing,
                 done: vm::is_done_category(&t.status_category),
+                waiting: t.waiting,
                 priority: t.priority.clone(),
                 project_text: vm::project_text(code_only, &t.project, &t.key),
                 project: self.project_info(&t.project, &t.key),
@@ -784,6 +786,7 @@ impl Page {
             } else {
                 match st.tab.as_str() {
                     "overdue" => "沒有逾期的任務 🎉".to_owned(),
+                    "waiting" => "沒有等待外部的任務".to_owned(),
                     "should_start" => "沒有該開始還沒開始的任務".to_owned(),
                     "test" => "沒有指派給你的測試任務或測試結果".to_owned(),
                     DONE_TAB => {

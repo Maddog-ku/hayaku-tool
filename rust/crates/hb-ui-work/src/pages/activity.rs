@@ -189,6 +189,8 @@ impl Page {
             ("開始", feed.started, 2),
             ("完成", feed.completed, 0),
             ("逾期", feed.overdue, 5),
+            // Hayaku 1.6.6：等待外部不算逾期，另外一格（灰）
+            ("等待外部", feed.waiting, 1),
         ]
         .into_iter()
         .map(|(label, value, color)| ActCard {
@@ -358,6 +360,7 @@ mod tests {
             started: 0,
             completed: 0,
             overdue: 0,
+            waiting: 0,
             top_members: vec![("Amy".into(), 3), ("Bob".into(), 1)],
             items,
         };

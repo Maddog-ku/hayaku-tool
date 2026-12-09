@@ -100,6 +100,7 @@ impl HayakuApi {
                     assigned: total,
                     done,
                     overdue: int(row, "overdueCount"),
+                    waiting: int(row, "waitingCount"),
                     completion_rate: prop(row, "completionRate").and_then(as_f64),
                 }
             })
@@ -147,6 +148,7 @@ impl HayakuApi {
                 .as_ref()
                 .map_or_else(|| rows.iter().map(|x| x.assigned).sum(), |c| c.iter().map(|(_, v)| v).sum()),
             overdue: if has_summary { int(summary, "overdueCount") } else { rows.iter().map(|x| x.overdue).sum() },
+            waiting: if has_summary { int(summary, "waitingCount") } else { rows.iter().map(|x| x.waiting).sum() },
             rows,
             cells,
         }
@@ -178,5 +180,14 @@ mod tests {
         assert_eq!(s.cells[0].minutes, 90);
         assert_eq!((s.actual_minutes, s.done, s.task_total, s.overdue), (11376, 43, 61, 11));
         assert_eq!(s.buckets, vec!["2026-09-28", "2026-10-05"]);
+    }
+
+    #[test]
+    fn 統計_等待外部() {
+        let s = HayakuApi::parse_stats(
+            &j(r#"{"perspective":"project","rows":[{"project":"F2P","overdueCount":8,"waitingCount":1}],
+                 "summary":{"overdueCount":8,"waitingCount":1}}"#),
+        );
+        assert_eq!((s.overdue, s.waiting, s.rows[0].waiting), (8, 1, 1));
     }
 }

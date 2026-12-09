@@ -79,7 +79,7 @@ pub(crate) fn table(r: &StatsReport) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = Vec::new();
     let s = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
     if r.by_project() {
-        rows.push(s(&["專案", "實際（小時）", "預計（小時）", "累計（小時）", "完成／任務", "完成率", "逾期"]));
+        rows.push(s(&["專案", "實際（小時）", "預計（小時）", "累計（小時）", "完成／任務", "完成率", "逾期", "等待外部"]));
         for x in &r.rows {
             rows.push(vec![
                 x.name.clone(),
@@ -92,10 +92,11 @@ pub(crate) fn table(r: &StatsReport) -> Vec<Vec<String>> {
                     None => percent(x.done as f64, x.assigned as f64),
                 },
                 x.overdue.to_string(),
+                x.waiting.to_string(),
             ]);
         }
     } else {
-        rows.push(s(&["人", "實際（小時）", "應出勤（小時）", "達成", "工作天", "有計時天數", "完成／指派", "逾期"]));
+        rows.push(s(&["人", "實際（小時）", "應出勤（小時）", "達成", "工作天", "有計時天數", "完成／指派", "逾期", "等待外部"]));
         for x in &r.rows {
             rows.push(vec![
                 x.name.clone(),
@@ -106,6 +107,7 @@ pub(crate) fn table(r: &StatsReport) -> Vec<Vec<String>> {
                 x.active_days.to_string(),
                 format!("{}/{}", x.done, x.assigned),
                 x.overdue.to_string(),
+                x.waiting.to_string(),
             ]);
         }
     }
@@ -256,6 +258,10 @@ pub(crate) fn view(r: &StatsReport) -> StatsView {
         v.overdue_desc = "指派了、還沒完成".into();
         v.bars_title = "各人工時".into();
         v.bar_note = "每個人的實際工時，同時計時只算一次。".into();
+    }
+    // Hayaku 1.6.6：等待外部（狀態勾了不計入逾期）不算在逾期裡，另外列
+    if r.waiting > 0 {
+        v.overdue_desc += &format!("；另有等待外部 {} 個", r.waiting);
     }
     v
 }
@@ -486,6 +492,7 @@ mod tests {
             assigned: 0,
             done: 0,
             overdue: 0,
+            waiting: 0,
             completion_rate: None,
         }
     }
@@ -505,6 +512,7 @@ mod tests {
             done: 0,
             task_total: 0,
             overdue: 0,
+            waiting: 0,
         }
     }
 
@@ -538,18 +546,19 @@ mod tests {
         f2p.done = 43;
         f2p.assigned = 59;
         f2p.overdue = 11;
+        f2p.waiting = 2;
         let mut rev = row("REV", "內部", 76);
         rev.completion_rate = Some(0.5);
         let mut r = report("project", vec![f2p, rev]);
         r.cells = vec![StatsCell { key: "F2P".into(), bucket: "2026-09-28".into(), minutes: 90 }];
         let t = table(&r);
-        assert_eq!(vec!["專案", "實際（小時）", "預計（小時）", "累計（小時）", "完成／任務", "完成率", "逾期"], t[0]);
-        assert_eq!(vec!["臉部辨識, 一期", "188.33", "28.5", "0", "43/59", "73%", "11"], t[1]);
+        assert_eq!(vec!["專案", "實際（小時）", "預計（小時）", "累計（小時）", "完成／任務", "完成率", "逾期", "等待外部"], t[0]);
+        assert_eq!(vec!["臉部辨識, 一期", "188.33", "28.5", "0", "43/59", "73%", "11", "2"], t[1]);
         assert_eq!("50%", t[2][5]);
         assert_eq!(
-            "專案,實際（小時）,預計（小時）,累計（小時）,完成／任務,完成率,逾期\r\n\
-             \"臉部辨識, 一期\",188.33,28.5,0,43/59,73%,11\r\n\
-             內部,1.27,0,0,0/0,50%,0\r\n\
+            "專案,實際（小時）,預計（小時）,累計（小時）,完成／任務,完成率,逾期,等待外部\r\n\
+             \"臉部辨識, 一期\",188.33,28.5,0,43/59,73%,11,2\r\n\
+             內部,1.27,0,0,0/0,50%,0,0\r\n\
              \r\n\
              專案／每週（起日）（小時）,2026-09-28,2026-10-05\r\n\
              \"臉部辨識, 一期\",1.5,0\r\n",
@@ -578,7 +587,9 @@ mod tests {
         );
         assert_eq!(("指派 5 個", true), (v.done_desc.as_str(), v.overdue_alert));
         assert_eq!(vec![("Harry".to_owned(), "10 小時".to_owned(), "100%".to_owned(), 1.0)], v.bars);
-        assert_eq!(vec!["Harry", "10", "16", "63%", "2", "2", "0/0", "0"], table(&r)[1]);
+        assert_eq!(vec!["Harry", "10", "16", "63%", "2", "2", "0/0", "0", "0"], table(&r)[1]);
+        r.waiting = 3;
+        assert_eq!("指派了、還沒完成；另有等待外部 3 個", view(&r).overdue_desc);
         r.rows.truncate(1);
         assert_eq!("2 個工作天，有計時 2 天", view(&r).second_desc);
         assert_eq!("Hayaku統計_依人_2026-10-01_2026-10-31.csv", export_file_name(&r));

@@ -17,6 +17,8 @@ pub struct RowVm {
     pub planned_end: Option<NaiveDate>,
     pub timing: bool,
     pub done: bool,
+    /// 狀態勾了「等待外部」（Hayaku 1.6.6）：過了預計結束日不寫逾期、不標紅。
+    pub waiting: bool,
     pub priority: String,
     /// 專案欄的文字（名稱，或設定成只顯示代碼）；project 是用來找圖示的專案。
     pub project_text: String,
@@ -38,6 +40,7 @@ impl RowVm {
             planned_end: None,
             timing: false,
             done: false,
+            waiting: false,
             priority: String::new(),
             project_text: String::new(),
             project: None,
@@ -55,11 +58,11 @@ impl RowVm {
     }
 
     pub fn due_text(&self, today: NaiveDate) -> String {
-        due_text(self.planned_start, self.planned_end, self.done, today)
+        due_text(self.planned_start, self.planned_end, self.done, self.waiting, today)
     }
 
     pub fn due_tone(&self, today: NaiveDate) -> i32 {
-        due_tone(self.planned_end, self.done, today)
+        due_tone(self.planned_end, self.done, self.waiting, today)
     }
 }
 
@@ -73,13 +76,16 @@ pub fn start_text(start: Option<NaiveDate>, end: Option<NaiveDate>, today: Naive
 }
 
 /// 到期文字（C# TaskListRowVm.DueText）：已完成的只顯示日期；逾期 N 天、今天到期、明天到期、M/d 到期。
-pub fn due_text(start: Option<NaiveDate>, end: Option<NaiveDate>, done: bool, today: NaiveDate) -> String {
+/// 等待外部的（Hayaku 1.6.6）過了預計結束日寫「等待外部」，不算逾期。
+pub fn due_text(start: Option<NaiveDate>, end: Option<NaiveDate>, done: bool, waiting: bool, today: NaiveDate) -> String {
     let Some(end) = end else {
         return if start.is_some() { "結束未指定".to_owned() } else { String::new() };
     };
     let days = (end - today).num_days();
     if done {
         inputs::short_date_at(end, today)
+    } else if days < 0 && waiting {
+        "等待外部".to_owned()
     } else if days < 0 {
         format!("逾期 {} 天", -days)
     } else if days == 0 {
@@ -91,11 +97,13 @@ pub fn due_text(start: Option<NaiveDate>, end: Option<NaiveDate>, done: bool, to
     }
 }
 
-/// 到期文字的顏色（C# DueBrush）：0 Muted、1 Error（逾期）、2 Warn（今天、明天）。
-pub fn due_tone(end: Option<NaiveDate>, done: bool, today: NaiveDate) -> i32 {
+/// 到期文字的顏色（C# DueBrush）：0 Muted、1 Error（逾期）、2 Warn（今天、明天）；等待外部的過期不標紅（Muted）。
+pub fn due_tone(end: Option<NaiveDate>, done: bool, waiting: bool, today: NaiveDate) -> i32 {
     let Some(end) = end.filter(|_| !done) else { return 0 };
     let days = (end - today).num_days();
-    if days < 0 {
+    if days < 0 && waiting {
+        0
+    } else if days < 0 {
         1
     } else if days <= 1 {
         2
@@ -496,12 +504,13 @@ pub fn moved_to(
     current: &str,
     list: impl Fn(&str) -> Option<std::rc::Rc<Vec<TaskSummary>>>,
 ) -> (String, Option<TaskSummary>) {
-    const ORDER: [(&str, &str); 5] = [
+    const ORDER: [(&str, &str); 6] = [
         ("in_progress", "進行中"),
         ("not_started", "未開始"),
         ("test", "測試"),
         ("should_start", "該開始"),
         ("overdue", "逾期"),
+        ("waiting", "等待外部"),
     ];
     for (tab, label) in ORDER {
         if tab == current {
@@ -581,20 +590,25 @@ mod tests {
     #[test]
     fn 到期文字與顏色() {
         let today = d(11, 12);
-        assert_eq!("", due_text(None, None, false, today));
-        assert_eq!("結束未指定", due_text(Some(d(11, 1)), None, false, today));
-        assert_eq!("逾期 3 天", due_text(None, Some(d(11, 9)), false, today));
-        assert_eq!("今天到期", due_text(None, Some(today), false, today));
-        assert_eq!("明天到期", due_text(None, Some(d(11, 13)), false, today));
-        assert_eq!("11/16（週一） 到期", due_text(None, Some(d(11, 16)), false, today));
+        assert_eq!("", due_text(None, None, false, false, today));
+        assert_eq!("結束未指定", due_text(Some(d(11, 1)), None, false, false, today));
+        assert_eq!("逾期 3 天", due_text(None, Some(d(11, 9)), false, false, today));
+        assert_eq!("今天到期", due_text(None, Some(today), false, false, today));
+        assert_eq!("明天到期", due_text(None, Some(d(11, 13)), false, false, today));
+        assert_eq!("11/16（週一） 到期", due_text(None, Some(d(11, 16)), false, false, today));
         // 已完成的只顯示日期
-        assert_eq!("11/16（週一）", due_text(None, Some(d(11, 16)), true, today));
-        assert_eq!(1, due_tone(Some(d(11, 9)), false, today));
-        assert_eq!(2, due_tone(Some(today), false, today));
-        assert_eq!(2, due_tone(Some(d(11, 13)), false, today));
-        assert_eq!(0, due_tone(Some(d(11, 20)), false, today));
-        assert_eq!(0, due_tone(Some(d(11, 9)), true, today));
-        assert_eq!(0, due_tone(None, false, today));
+        assert_eq!("11/16（週一）", due_text(None, Some(d(11, 16)), true, false, today));
+        assert_eq!(1, due_tone(Some(d(11, 9)), false, false, today));
+        assert_eq!(2, due_tone(Some(today), false, false, today));
+        assert_eq!(2, due_tone(Some(d(11, 13)), false, false, today));
+        assert_eq!(0, due_tone(Some(d(11, 20)), false, false, today));
+        assert_eq!(0, due_tone(Some(d(11, 9)), true, false, today));
+        assert_eq!(0, due_tone(None, false, false, today));
+        // 等待外部（Hayaku 1.6.6）：過期不寫逾期、不標紅；還沒到期的照舊
+        assert_eq!("等待外部", due_text(None, Some(d(11, 9)), false, true, today));
+        assert_eq!(0, due_tone(Some(d(11, 9)), false, true, today));
+        assert_eq!("今天到期", due_text(None, Some(today), false, true, today));
+        assert_eq!(2, due_tone(Some(today), false, true, today));
     }
 
     #[test]

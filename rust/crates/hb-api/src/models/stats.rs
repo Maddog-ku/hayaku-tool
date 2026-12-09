@@ -17,6 +17,8 @@ pub struct StatsRow {
     pub assigned: i32,
     pub done: i32,
     pub overdue: i32,
+    /// 等待外部的任務數（Hayaku 1.6.6，waitingCount）：不算在逾期裡，另外列。
+    pub waiting: i32,
     pub completion_rate: Option<f64>,
 }
 
@@ -45,6 +47,8 @@ pub struct StatsReport {
     pub done: i32,
     pub task_total: i32,
     pub overdue: i32,
+    /// 等待外部的任務數（Hayaku 1.6.6，waitingCount）：不算在逾期裡，另外列。
+    pub waiting: i32,
 }
 
 impl StatsReport {

@@ -92,6 +92,8 @@ pub struct ActivityFeed {
     pub started: i32,
     pub completed: i32,
     pub overdue: i32,
+    /// 等待外部（Hayaku 1.6.6，summary.waitingExternal）：不算在逾期裡。
+    pub waiting: i32,
     /// (Name, Count)
     pub top_members: Vec<(String, i32)>,
     pub items: Vec<ActivityItem>,

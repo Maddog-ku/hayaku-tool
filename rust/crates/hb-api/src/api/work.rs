@@ -89,6 +89,7 @@ impl HayakuApi {
                 ancestors: Some(ancestors),
                 child_count: prop(t, "childCount").and_then(as_i32),
                 test: Self::read_test_info(t),
+                waiting: bool_(t, "statusExcludeFromOverdue"),
             });
         }
         list
@@ -145,6 +146,7 @@ impl HayakuApi {
                     },
                     priority: string(t, "priority"),
                     test: Self::read_test_info(t),
+                    waiting: bool_(t, "statusExcludeFromOverdue"),
                 })
             })
             .collect()
@@ -213,6 +215,7 @@ impl HayakuApi {
                 })
                 .collect(),
             meetings: Self::parse_related_meetings(r),
+            waiting: bool_(r, "statusExcludeFromOverdue"),
         }
     }
 
@@ -918,5 +921,19 @@ mod tests {
             calls[0].1,
             json!({"project":"F2P","tasks":[{"title":"A","assignees":["me"],"children":[{"title":"B","assignees":["me"]}]}],"parent":"F2P-1"})
         );
+    }
+
+    #[test]
+    fn 等待外部_讀狀態旗標() {
+        // 實際回應（2026-12-09，Hayaku 1.6.6）節錄；當時沒有勾等待外部的狀態，true 是照欄位名稱補的
+        let r = j(r#"{"tasks":[
+            {"task":"F2P-26","title":"點數系統","status":"客戶驗證中","statusCategory":"IN_PROGRESS","statusExcludeFromOverdue":true,"plannedEnd":"2026-10-14","path":[]},
+            {"task":"F2P-193","title":"取得啟用碼","status":"處理中","statusCategory":"IN_PROGRESS","statusExcludeFromOverdue":false,"path":[]},
+            {"task":"F2P-1","title":"舊版回應","status":"處理中","statusCategory":"IN_PROGRESS","path":[]}]}"#);
+        let w: Vec<bool> = HayakuApi::parse_task_summaries(&r).iter().map(|t| t.waiting).collect();
+        assert_eq!(w, vec![true, false, false]);
+        let w: Vec<bool> = HayakuApi::parse_project_tasks(&r).iter().map(|t| t.waiting).collect();
+        assert_eq!(w, vec![true, false, false]);
+        assert!(HayakuApi::parse_task_detail(&j(r#"{"task":"F2P-26","statusExcludeFromOverdue":true}"#)).waiting);
     }
 }

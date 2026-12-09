@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Maddog-ku/hayaku-tool/releases/latest"><img src="https://img.shields.io/github/v/release/Maddog-ku/hayaku-tool?style=for-the-badge&label=%E7%9B%AE%E5%89%8D%E7%89%88%E6%9C%AC&color=2f6feb" alt="目前版本"></a>
-  <img src="https://img.shields.io/badge/Hayaku-1.6.5-2ea043?style=for-the-badge" alt="跟上 Hayaku 1.6.5">
+  <img src="https://img.shields.io/badge/Hayaku-1.6.6-2ea043?style=for-the-badge" alt="跟上 Hayaku 1.6.6">
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-f0883e?style=for-the-badge" alt="Windows 10 / 11 x64">
   <img src="https://img.shields.io/badge/Rust-Slint-8250df?style=for-the-badge" alt="Rust + Slint">
 </p>

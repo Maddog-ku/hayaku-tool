@@ -21,6 +21,8 @@ pub struct TaskSummary {
     pub ancestors: Option<Vec<(String, String)>>,
     pub child_count: Option<i32>,
     pub test: TestInfo,
+    /// 狀態勾了「等待外部（不計入逾期）」（Hayaku 1.6.6，statusExcludeFromOverdue）：過了預計結束日也不算逾期、不標紅。
+    pub waiting: bool,
 }
 
 impl TaskSummary {
@@ -52,6 +54,7 @@ impl TaskSummary {
             ancestors: None,
             child_count: None,
             test: TestInfo::default(),
+            waiting: false,
         }
     }
 
@@ -91,6 +94,8 @@ pub struct ProjectTask {
     pub assignees: Option<Vec<String>>,
     pub priority: Option<String>,
     pub test: TestInfo,
+    /// 狀態勾了「等待外部（不計入逾期）」（Hayaku 1.6.6，statusExcludeFromOverdue）：過了預計結束日也不算逾期、不標紅。
+    pub waiting: bool,
 }
 
 impl ProjectTask {
@@ -116,6 +121,7 @@ impl ProjectTask {
             assignees: None,
             priority: None,
             test: TestInfo::default(),
+            waiting: false,
         }
     }
 
@@ -154,6 +160,8 @@ pub struct TaskDetail {
     pub milestones: Vec<MilestoneRef>,
     /// 相關會議（紀錄提到、內容提到、手動加入；跟上 Hayaku 1.5.9）
     pub meetings: Vec<super::RelatedMeeting>,
+    /// 狀態勾了「等待外部（不計入逾期）」（Hayaku 1.6.6，statusExcludeFromOverdue）：過了預計結束日也不算逾期、不標紅。
+    pub waiting: bool,
 }
 
 impl TaskDetail {

@@ -31,11 +31,12 @@ pub struct ClaudeDigest {
 const MY_TASKS_MAX_PAGES: i32 = 10;
 
 impl TimerEngine {
-    /// my_tasks 的分頁：進行中、測試（放在進行中後面，跟網頁一樣）、逾期、該開始還沒開始、未開始。
-    pub const TASK_TABS: [(&'static str, &'static str); 5] = [
+    /// my_tasks 的分頁：進行中、測試（放在進行中後面，跟網頁一樣）、逾期、等待外部（Hayaku 1.6.6）、該開始還沒開始、未開始。
+    pub const TASK_TABS: [(&'static str, &'static str); 6] = [
         ("in_progress", "進行中"),
         ("test", "測試"),
         ("overdue", "逾期"),
+        ("waiting", "等待外部"),
         ("should_start", "該開始"),
         ("not_started", "未開始"),
     ];
@@ -43,11 +44,12 @@ impl TimerEngine {
     pub const ALL_TAB: &'static str = "all";
 
     /// 畫面上的分頁：「全部」（所有還沒完成的，進行中排前面）＋ my_tasks 的分頁。
-    pub const TASK_VIEW_TABS: [(&'static str, &'static str); 6] = [
+    pub const TASK_VIEW_TABS: [(&'static str, &'static str); 7] = [
         (Self::ALL_TAB, "全部"),
         ("in_progress", "進行中"),
         ("test", "測試"),
         ("overdue", "逾期"),
+        ("waiting", "等待外部"),
         ("should_start", "該開始"),
         ("not_started", "未開始"),
     ];

@@ -23,7 +23,9 @@ impl MyTaskTabs {
         tabs.insert("in_progress".to_owned(), pick(&in_progress));
         tabs.insert("test".to_owned(), pick(&|t| t.kind() != TaskKind::Normal));
         tabs.insert("not_started".to_owned(), pick(&not_started));
-        tabs.insert("overdue".to_owned(), pick(&|t| t.planned_end.is_some_and(|end| end < today)));
+        // Hayaku 1.6.6：狀態勾了「等待外部」的不算逾期，另外放「等待外部」分頁
+        tabs.insert("overdue".to_owned(), pick(&|t| !t.waiting && t.planned_end.is_some_and(|end| end < today)));
+        tabs.insert("waiting".to_owned(), pick(&|t| t.waiting));
         tabs.insert(
             "should_start".to_owned(),
             pick(&|t| not_started(t) && t.planned_start.is_some_and(|start| start <= today)),
@@ -77,6 +79,18 @@ mod tests {
         assert_eq!(vec!["B", "C", "E", "F"], keys(&tabs["not_started"]));
         assert_eq!(vec!["A", "F"], keys(&tabs["overdue"]));
         assert_eq!(vec!["C", "F"], keys(&tabs["should_start"]));
+    }
+
+    #[test]
+    fn 等待外部不算逾期_另外一個分頁() {
+        // Hayaku 1.6.6：狀態勾了「等待外部（不計入逾期）」的過期也不進逾期
+        let mut waiting = task("W", "IN_PROGRESS", Some("2026-10-01"), Some("2026-10-14"), false);
+        waiting.waiting = true;
+        let list = [waiting, task("A", "IN_PROGRESS", Some("2026-10-01"), Some("2026-10-14"), false)];
+        let tabs = MyTaskTabs::split(&list, today());
+        assert_eq!(vec!["A"], keys(&tabs["overdue"]));
+        assert_eq!(vec!["W"], keys(&tabs["waiting"]));
+        assert_eq!(vec!["W", "A"], keys(&tabs["in_progress"]));
     }
 
     #[test]

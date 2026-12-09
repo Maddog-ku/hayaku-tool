@@ -898,6 +898,7 @@ mod tests {
             assignees: None,
             priority: None,
             test: TestInfo::default(),
+            waiting: false,
         }
     }
 

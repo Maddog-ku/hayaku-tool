@@ -36,6 +36,8 @@ pub(super) struct Overview {
     pub total: usize,
     /// 逾期的子任務（編號、名稱、預計完成日），預計完成日早的在前
     pub overdue: Vec<(String, String, NaiveDate)>,
+    /// 還沒完成、狀態是等待外部的子任務數（Hayaku 1.6.6；不算逾期，另外列）
+    pub waiting: usize,
     /// 讀到的計時合計（分鐘）
     pub logged: f64,
     pub risk: Risk,
@@ -63,6 +65,10 @@ pub(super) fn judge(d: &TaskDetail, tree: &[TaskTreeRow], overdue: usize, logged
     if let Some(end) = d.planned_end
         && end < today
     {
+        if d.waiting {
+            // Hayaku 1.6.6：等待外部的不算逾期
+            return risk(0, format!("等待外部（預計 {} 完成，不算逾期）", end.format("%m/%d")));
+        }
         return risk(2, format!("已逾期 {} 天（預計 {} 完成）", (today - end).num_days(), end.format("%m/%d")));
     }
     if let Some(end) = d.planned_end
@@ -109,13 +115,16 @@ pub(super) fn build_overview(
     let today = now.with_timezone(&Local).date_naive();
     let (mut done, mut doing, mut todo) = (0, 0, 0);
     let mut overdue = Vec::new();
+    let mut waiting = 0;
     for r in tree {
         match r.status_category.as_deref() {
             Some("DONE" | "CANCELLED") => done += 1,
             Some("IN_PROGRESS") => doing += 1,
             _ => todo += 1,
         }
-        if !is_closed(r.status_category.as_deref())
+        if !is_closed(r.status_category.as_deref()) && r.waiting {
+            waiting += 1;
+        } else if !is_closed(r.status_category.as_deref())
             && let Some(end) = r.planned_end.filter(|e| *e < today)
         {
             overdue.push((r.key.clone(), r.title.clone(), end));
@@ -152,7 +161,7 @@ pub(super) fn build_overview(
     }
     people.sort_by(|a, b| b.1.total_cmp(&a.1));
     let risk = judge(d, tree, overdue.len(), logged, today);
-    Overview { done, doing, todo, total: tree.len(), overdue, logged, risk, weeks, people }
+    Overview { done, doing, todo, total: tree.len(), overdue, waiting, logged, risk, weeks, people }
 }
 
 /// 長條：最大的是 1。
@@ -281,6 +290,9 @@ impl Page {
         if ov.total > 0 {
             stats.push(TkStat { label: "子任務".into(), value: format!("{} / {} 完成", ov.done, ov.total).into() });
             stats.push(TkStat { label: "逾期".into(), value: format!("{} 個", ov.overdue.len()).into() });
+            if ov.waiting > 0 {
+                stats.push(TkStat { label: "等待外部".into(), value: format!("{} 個", ov.waiting).into() });
+            }
         }
         stats.push(TkStat { label: "工時".into(), value: WorkMath::hours_minutes(ov.logged).into() });
         if let Some(est) = detail.estimated_hours.filter(|h| *h > 0.0) {
@@ -343,6 +355,7 @@ mod tests {
             priority: None,
             planned_start: None,
             planned_end: end,
+            waiting: false,
         }
     }
 
@@ -378,6 +391,21 @@ mod tests {
         assert_eq!(ov.weeks[5], (day(11, 2), 90.0));
         assert_eq!(ov.people, vec![("小明".to_owned(), 150.0), ("小華".to_owned(), 30.0)]);
         assert_eq!(ov.risk, Risk { tone: 1, text: "可能延誤：有 2 個子任務逾期".into() });
+    }
+
+    #[test]
+    fn 概況_等待外部不算逾期() {
+        // Hayaku 1.6.6：狀態勾了「等待外部」的子任務另外數，不進逾期；任務本身等待外部也不判逾期
+        let now = Local.with_ymd_and_hms(2026, 11, 16, 12, 0, 0).unwrap().fixed_offset();
+        let mut waiting = row("F2P-3", "IN_PROGRESS", Some(day(11, 10)));
+        waiting.waiting = true;
+        let tree = vec![waiting, row("F2P-4", "TODO", Some(day(11, 5)))];
+        let ov = build_overview(&detail("IN_PROGRESS", Some(day(11, 30)), None), &tree, &[], &now);
+        assert_eq!(ov.overdue.iter().map(|o| o.0.as_str()).collect::<Vec<_>>(), vec!["F2P-4"]);
+        assert_eq!(ov.waiting, 1);
+        let mut d = detail("IN_PROGRESS", Some(day(11, 13)), None);
+        d.waiting = true;
+        assert_eq!(judge(&d, &[], 0, 0.0, day(11, 16)), Risk { tone: 0, text: "等待外部（預計 11/13 完成，不算逾期）".into() });
     }
 
     #[test]

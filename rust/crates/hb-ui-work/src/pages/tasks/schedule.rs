@@ -81,9 +81,9 @@ pub(super) fn is_done(t: &TaskSummary) -> bool {
     matches!(t.status_category.as_str(), "DONE" | "CANCELLED")
 }
 
-/// 逾期：還沒完成、畫出來的範圍結束在今天以前。
+/// 逾期：還沒完成、畫出來的範圍結束在今天以前；等待外部的不算（Hayaku 1.6.6）。
 pub(super) fn is_overdue(t: &TaskSummary, dates: (Option<NaiveDate>, Option<NaiveDate>), today: NaiveDate) -> bool {
-    !is_done(t) && TaskSchedule::span(dates.0, dates.1).is_some_and(|s| s.1 < today)
+    !is_done(t) && !t.waiting && TaskSchedule::span(dates.0, dates.1).is_some_and(|s| s.1 < today)
 }
 
 /// 任務條的提示（C# ScheduleBar 的 ToolTip）。
@@ -277,6 +277,9 @@ mod tests {
         assert!(!is_overdue(&task("IN_PROGRESS"), (Some(d(11, 1)), Some(today)), today));
         assert!(!is_overdue(&task("DONE"), (None, Some(d(11, 1))), today));
         assert!(!is_overdue(&task("TODO"), (None, None), today));
+        let mut waiting = task("IN_PROGRESS");
+        waiting.waiting = true;
+        assert!(!is_overdue(&waiting, (Some(d(11, 1)), Some(d(11, 11))), today));
     }
 
     #[test]

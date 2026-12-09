@@ -270,6 +270,7 @@ impl HayakuApi {
                     priority: first_string(c, &["priority"]),
                     planned_start: day(c, "plannedStart"),
                     planned_end: day(c, "plannedEnd"),
+                    waiting: bool_(c, "statusExcludeFromOverdue"),
                 });
                 walk(rows, c, depth + 1);
             }

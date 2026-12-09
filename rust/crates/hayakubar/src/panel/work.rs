@@ -29,7 +29,9 @@ impl MyTaskRowVm {
     pub fn due_text_on(&self, today: NaiveDate) -> String {
         let Some(end) = self.item.planned_end else { return String::new() };
         let days = (end - today).num_days();
-        if days < 0 {
+        if days < 0 && self.item.waiting {
+            "· 等待外部".to_owned() // Hayaku 1.6.6：等待外部的不算逾期
+        } else if days < 0 {
             format!("· 逾期 {} 天", -days)
         } else if days == 0 {
             "· 今天到期".to_owned()
@@ -42,7 +44,9 @@ impl MyTaskRowVm {
 
     pub fn due_color_on(&self, today: NaiveDate) -> ColorKey {
         let days = self.item.planned_end.map_or(99, |end| (end - today).num_days());
-        if days < 0 {
+        if days < 0 && self.item.waiting {
+            ColorKey::Muted
+        } else if days < 0 {
             ColorKey::Error
         } else if days <= 1 {
             ColorKey::Warn
@@ -141,6 +145,7 @@ pub fn empty_tasks_text(loaded: bool, tab: &str) -> &'static str {
     }
     match tab {
         "overdue" => "沒有逾期的任務 🎉",
+        "waiting" => "沒有等待外部的任務",
         "should_start" => "沒有該開始還沒開始的任務",
         "test" => "沒有指派給你的測試任務或測試結果",
         _ => "這裡沒有任務",

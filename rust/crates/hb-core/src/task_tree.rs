@@ -59,6 +59,7 @@ impl TaskTree {
     pub fn is_overdue(t: &ProjectTask, today: NaiveDate) -> bool {
         !matches!(t.status_category.as_str(), "DONE" | "CANCELLED")
             && !t.is_category
+            && !t.waiting
             && t.planned_end.is_some_and(|end| end < today)
     }
 }
@@ -168,5 +169,9 @@ mod tests {
         assert!(!TaskTree::is_overdue(&task("DONE", Some(days(-1)), false), today));
         assert!(!TaskTree::is_overdue(&task("TODO", None, false), today));
         assert!(!TaskTree::is_overdue(&task("TODO", Some(days(-3)), true), today));
+        // Hayaku 1.6.6：等待外部的不算逾期
+        let mut waiting = task("IN_PROGRESS", Some(days(-1)), false);
+        waiting.waiting = true;
+        assert!(!TaskTree::is_overdue(&waiting, today));
     }
 }

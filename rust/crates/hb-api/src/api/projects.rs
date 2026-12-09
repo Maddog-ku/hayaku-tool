@@ -270,6 +270,7 @@ impl HayakuApi {
             started: num("started"),
             completed: num("completed"),
             overdue: num("overdue"),
+            waiting: num("waitingExternal"),
             top_members: top,
             items: items_,
         }
@@ -483,5 +484,16 @@ mod tests {
         assert!(pins[2].cancelled);
         assert!(!pins[2].can_join(parse_date_time_offset("2026-11-02T08:30:00Z").expect("t")));
         assert!(HayakuApi::parse_pins(&j(r#"{"today":"2026-11-02","pins":[],"timezone":"Asia/Taipei"}"#)).is_empty());
+    }
+
+    #[test]
+    fn 專案動態_等待外部() {
+        // 實際回應（2026-12-09，F2P）的摘要
+        let feed = HayakuApi::parse_activity(
+            &j(r#"{"from":"2026-12-08","to":"2026-12-09","summary":{"created":1,"started":1,"completed":0,"overdue":15,"waitingExternal":2,"topMembers":[]},"items":[]}"#),
+            NaiveDate::from_ymd_opt(2026, 12, 8).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 12, 9).unwrap(),
+        );
+        assert_eq!((feed.overdue, feed.waiting), (15, 2));
     }
 }
